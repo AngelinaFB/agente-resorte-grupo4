@@ -1,6 +1,6 @@
 # Reporte de estado 6
 
-**Fecha:** 19 de noviembre de 2026
+**Fecha:** 27 de noviembre de 2026
 **Proyecto:** Analizador de video de un resorte
 
 ## Actualización del 18 de noviembre
@@ -20,11 +20,21 @@
 - El chat responde saludos y mensajes fuera de física con una aclaración breve de su alcance, sin consultar embeddings ni Ollama. Se acortaron y formatearon con Markdown los mensajes del flujo para pedir datos.
 - Se simplificó el placeholder del chat a «Escribí tu mensaje», sin puntos suspensivos.
 
+## Actualización del 27 de noviembre
+
+- Se reorganizó la interfaz en paneles laterales: el chat queda centrado cuando no hay panel abierto; el informe ocupa más ancho que el panel de preparación y ambos tienen un control para cerrarlos.
+- Las acciones **Ver informe** y **Volver a calibrar** aparecen en el mensaje del chat que resume el análisis, en lugar de quedar como botones separados sobre el chat.
+- Al confirmar las marcas, si faltan datos numéricos el chat los pide de forma conversacional y secuencial: primero la longitud de la regla; después consulta si se dispone de la masa colgante o de una constante elástica medida, y solicita el dato correspondiente.
+- Al iniciar el análisis se muestra un estado en el chat y la preparación se oculta. Si faltan marcas visuales, se informa que hay que completarlas antes de continuar.
+- Se recuperó **Ampliar cuadro** para seleccionar los extremos de la regla y el punto de seguimiento en una vista grande. La selección ampliada conserva y actualiza las mismas marcas del selector normal.
+- Se ajustó el ancho fijo del chat según el panel abierto y se ocultó la barra visible del índice de preguntas, conservando su desplazamiento.
+- El alcance de estos cambios es la interfaz y el flujo de interacción; no se modificaron los cálculos físicos ni los algoritmos de tracking.
+
 ## Estado actual
 
-La interfaz conserva el analizador completo en un panel y muestra el chat al lado. El chat tiene historial con desplazamiento propio, un indicador de espera y rutas diferenciadas para preguntas bibliográficas y consultas sobre resultados de la corrida actual.
+La interfaz combina el chat con un panel lateral de preparación o de informe. El chat se centra al cerrar los paneles, conserva su historial con desplazamiento propio y ofrece acciones para volver a la calibración o abrir el informe desde el mensaje final.
 
-La calibración espacial permite marcar con el mouse dos extremos de una distancia conocida en el primer cuadro. El tercer clic reinicia la selección. El selector de la regla y el del punto de seguimiento tienen un control de icono para ampliar la imagen al ancho disponible.
+La calibración espacial permite marcar con el mouse dos extremos de una distancia conocida en el primer cuadro. El tercer clic reinicia la selección. Los selectores de la regla y del punto de seguimiento se pueden ampliar; las marcas se mantienen sincronizadas entre la vista grande y la normal.
 
 La vista previa del seguimiento conserva la trayectoria en píxeles y el análisis final la reutiliza para evitar rastrear nuevamente el video previsualizado.
 
@@ -43,6 +53,10 @@ Se restauró el códec avc1 para la vista previa del seguimiento, como estaba an
 - Probar preguntas sobre resultados con una corrida vigente y después de cambiar parámetros o videos.
 - Probar el flujo completo con videos de referencia: carga, calibración, tracking, FPS, chat e informe.
 
-## Verificación de estos cambios
+## Verificación de cambios del 19 de noviembre
 
 La sintaxis de `app.py` se verificó con `ast.parse` y `git diff --check` no detectó errores de whitespace. No se probó la interfaz completa con consultas reales ni se ejecutó un análisis de video después de los cambios recientes.
+
+## Verificación de cambios del 27 de noviembre
+
+La sintaxis de `app.py` y `git diff --check` se verificaron. No se abrió la interfaz en navegador ni se ejecutó un análisis de video. A pedido del usuario, no se dejó el archivo de prueba de interfaz añadido durante el trabajo.

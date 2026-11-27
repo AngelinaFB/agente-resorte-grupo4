@@ -50,23 +50,30 @@ Desde la carpeta `agente-resorte`, arrancá la interfaz:
 .\.venv\Scripts\python.exe -m streamlit run .\app.py
 ```
 
-La interfaz es solo un chat: adjuntá uno o varios videos con el clip del cuadro de
-mensaje. El asistente te pide los datos obligatorios (longitud de la regla, masa
-colgante o k medido, y masa del resorte) y abre solo, justo debajo de ese mensaje,
-los selectores para marcar con clic los dos extremos de la regla en el cuadro de
-referencia y el punto de la masa en cada video. Después tocá **Confirmar marcado y
-analizar**: si falta algún dato numérico, el chat lo pide y luego devuelve el informe.
-Si cerraste los selectores, escribí **calibrar** para volver a abrirlos; **ocultar
-calibracion** los esconde. También podés elegir el método MOG2, que no requiere marcar
-la masa. Las opciones avanzadas (eje, ventana de filtrado y chequeo estático) quedan
-plegadas.
+La interfaz combina el chat con un panel lateral de preparación o de informe. Adjuntá
+uno o varios videos con el botón **➕** del cuadro de mensaje. En la preparación, marcá
+con clic los dos extremos de la regla en el cuadro de referencia y el punto de la masa
+en cada video. **Ampliar cuadro** abre una vista mayor para hacer esas selecciones.
+La longitud de la regla, las masas y sus incertezas se ingresan por el chat; no hace
+falta repetirlas en otros campos. Después tocá **Confirmar marcado y analizar**. Si
+faltan marcas o datos, el chat indica qué completar; cuando todo está listo, la
+preparación se oculta y el chat muestra que empezó el análisis. También podés elegir
+el método MOG2, que no requiere marcar la masa. Escribí **calibrar** para volver a
+abrir la preparación si hace falta. Las opciones avanzadas del análisis no se muestran.
 
-Al terminar, el chat devuelve el resumen del análisis y podés preguntar por cualquier
-magnitud (período, ω, γ, k, amplitudes, energías). En el mismo chat están el detalle,
-los gráficos y los botones para descargar el informe, el JSON o un ZIP con todos los
-archivos generados. Las preguntas sobre física se responden con la bibliografía de la
-cátedra y sus citas. Los videos se procesan desde una carpeta temporal; no los agregues
-al repositorio.
+Sin videos ni informe se muestra únicamente el chat. El historial tiene
+desplazamiento propio, el cuadro para escribir queda integrado abajo dentro del
+panel y los puntos de la izquierda permiten volver a preguntas anteriores. La
+disposición está fijada para pantallas de 1920 × 1080: el ancho de la app es
+1680 px; el chat mide 900 px cuando no hay panel, 700 px junto a la preparación y
+560 px junto al informe, que recibe más espacio horizontal. El historial tiene 460 px
+de alto. La preparación y el informe tienen desplazamiento vertical propio; sus
+botones de cierre ocultan el panel y centran el chat. Al terminar, el mensaje del chat
+muestra el resumen y las acciones **Ver informe** y **Volver a calibrar**. El detalle,
+los gráficos y las descargas del informe, el JSON o un ZIP aparecen en un panel lateral.
+Podés preguntar por cualquier magnitud (período, ω, γ, k, amplitudes, energías).
+Las preguntas sobre física se responden con la bibliografía de la cátedra y sus citas.
+Los videos se procesan desde una carpeta temporal; no los agregues al repositorio.
 
 ## CON RESPECTO A LOS VIDEOS ##
 No suban videos al repo. Pesan mucho. Pónganlos en Google Drive y dejen el link en el README (agrego *.mp4 al .gitignore)
