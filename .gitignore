@@ -229,3 +229,5 @@ __pycache__/
 .env
 datos/
 salidas/
+REPORTE_ESTADO_5.md
+resultados_resorte/
