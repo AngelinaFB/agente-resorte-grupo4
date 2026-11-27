@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+from contextlib import ExitStack
 import re
 import tempfile
 import unicodedata
@@ -29,8 +30,104 @@ seleccionar_punto_tracking = components.declare_component(
     path=str(Path(__file__).parent / "selector_punto_tracking"),
 )
 
+st.session_state.setdefault("analisis_ocupado", False)
+
+
 def alternar_ampliacion_selector(clave):
     st.session_state[clave] = not st.session_state.get(clave, False)
+
+
+def _agregar_mensaje_chat(rol, contenido):
+    st.session_state.setdefault("conversacion_analisis", []).append(
+        {"role": rol, "content": contenido}
+    )
+
+
+def _limpiar_estado_videos_chat(videos_anteriores=()):
+    """Descarta resultados y datos ligados a los videos que se reemplazan."""
+    for video in videos_anteriores or []:
+        for prefijo in (
+            "puntos_regla_", "punto_tracking_", "instante_punto_",
+            "expandir_selector_regla_", "expandir_selector_punto_",
+        ):
+            st.session_state.pop(f"{prefijo}{video.file_id}", None)
+    for clave in (
+        "vista_tracking", "trayectorias_chat", "diagnosticos_chat",
+        "clave_diagnosticos_chat", "ultimo_analisis", "error_analisis",
+        "indice_video_tracking", "paso_datos_chat", "masas_confirmadas_chat",
+        "longitud_confirmada_chat", "modo_datos_dinamica_chat", "k_dinamica_chat",
+        "masa_origen_chat", "k_dinamica_ingresada_chat", "masa_inferida_chat_g",
+        "masa_resorte_aproximada_chat", "firma_masas_chat",
+        "firma_regla_confirmada_chat", "firma_masa_inferida_chat",
+        "mostrar_calibracion_chat",
+    ):
+        st.session_state.pop(clave, None)
+    st.session_state["analisis_ocupado"] = False
+
+
+def _medida_para_chat(valor):
+    if not isinstance(valor, dict) or "valor" not in valor:
+        return "sin dato"
+    texto = f"{valor['valor']:.5g}"
+    if "incerteza" in valor:
+        texto += f" ± {valor['incerteza']:.2g}"
+    return f"{texto} {valor.get('unidad', '')}".strip()
+
+
+def _resumen_analisis_chat(analisis):
+    datos = (analisis.get("resultados") or {}).get("videos") or []
+    if not datos:
+        return "No pude analizar ninguno de los videos. Revisá el informe y los avisos de abajo."
+    lineas = ["**Análisis terminado:**"]
+    for video in datos:
+        resultado = video.get("resultados") or {}
+        estado = video.get("estado", "sin estado")
+        lineas.append(
+            f"- **{video.get('video', 'Video')}** ({estado}): "
+            f"T {_medida_para_chat(resultado.get('periodo'))}, "
+            f"ω {_medida_para_chat(resultado.get('frecuencia_angular'))}, "
+            f"γ {_medida_para_chat(resultado.get('amortiguamiento'))}, "
+            f"k {_medida_para_chat(resultado.get('constante_elastica_con_masa_efectiva'))}, "
+            f"amplitud {_medida_para_chat(resultado.get('amplitud'))}."
+        )
+    for nombre, error in analisis.get("fallidos", []):
+        lineas.append(f"- **{nombre}:** no se pudo analizar ({error}).")
+    lineas.append(
+        "Los botones de abajo permiten descargar el informe, el JSON y el ZIP; "
+        "preguntame por cualquier magnitud para ver el valor exacto."
+    )
+    return "\n".join(lineas)
+
+
+def _mensaje_videos_recibidos_chat(archivos):
+    nombres = ", ".join(f"**{archivo.name}**" for archivo in archivos)
+    return (
+        f"Recibí {len(archivos)} video(s): {nombres}.\n\n"
+        "**Datos obligatorios para el análisis:**\n"
+        "- marcá los dos extremos de la regla en el cuadro de referencia;\n"
+        "- marcá la masa en cada video (o elegí el método MOG2);\n"
+        "- indicá la longitud real entre esas dos marcas;\n"
+        "- indicá la masa colgante o una k medida, y la masa del resorte.\n\n"
+        "Los selectores ya están abiertos justo debajo de este mensaje, dentro del chat: "
+        "usá el cuadro de referencia para la regla y el de cada video para la masa. "
+        "Después tocá **Confirmar marcado y analizar**. Si todavía falta algún dato "
+        "numérico (longitud, masa colgante o k, masa del resorte), te lo pido por chat "
+        "y ahí te devuelvo el informe."
+    )
+
+
+def _preparar_analisis_chat(videos_actuales):
+    """Devuelve un mensaje si falta marcado visual; si no, encola el análisis."""
+    pendientes = _estado_preparacion_chat(videos_actuales)
+    if pendientes:
+        faltantes = "\n".join(f"- {pendiente.capitalize()}" for pendiente in pendientes)
+        st.session_state["mostrar_calibracion_chat"] = True
+        return (
+            "Anoté los datos. Todavía falta completar en los selectores del chat:\n"
+            f"{faltantes}\n\nCompletalos ahí mismo y después escribí **analizar**."
+        )
+    st.session_state["analisis_ocupado"] = True
+    return None
 
 
 def _leer_medida_chat(mensaje):
@@ -115,7 +212,7 @@ def _estado_preparacion_chat(videos_actuales):
     """Devuelve los requisitos de análisis que aún no están listos en la interfaz."""
     pendientes = []
     if not videos_actuales:
-        return ["Subí al menos un video en el panel del analizador."]
+        return ["Adjuntá al menos un video con el clip del chat."]
 
     puntos_regla = st.session_state.get(
         f"puntos_regla_{videos_actuales[0].file_id}", []
@@ -634,18 +731,38 @@ def responder_chat_inicial(mensaje):
     respuesta_social = _respuesta_social_chat(mensaje)
     if respuesta_social:
         return respuesta_social
+    comando = _normalizar_texto_chat(mensaje).strip(" ¿?¡!.,")
+    if comando in {
+        "calibrar", "calibracion", "abrir calibracion", "abrir selectores",
+        "selectores", "marcar", "marcar regla",
+    }:
+        st.session_state["mostrar_calibracion_chat"] = True
+        return (
+            "Abrí los selectores dentro del chat. Marcá los dos extremos de la regla y, "
+            "si elegiste el método por punto, la masa en cada video. Después seguí "
+            "respondiendo los datos que te pido."
+        )
+    if comando in {"ocultar calibracion", "cerrar calibracion", "ocultar selectores"}:
+        st.session_state["mostrar_calibracion_chat"] = False
+        return "Oculté los selectores. Seguimos por acá."
     if paso and any(palabra in texto for palabra in ("cancel", "después", "despues")):
         st.session_state["paso_datos_chat"] = None
         return "Dejé el análisis en pausa. Cuando quieras continuar, escribí «analizar»."
+    if paso and _es_pedido_analisis(mensaje):
+        st.session_state["paso_datos_chat"] = None
+        paso = None
     if (
         paso
         and not _es_consulta_fisica_chat(mensaje)
+        and not _es_pregunta_bibliografica(mensaje)
         and not _es_respuesta_dato_chat(mensaje, paso)
     ):
         return _mensaje_fuera_de_alcance()
     if _es_consulta_resultado_chat(mensaje):
         analisis_actual = _analisis_vigente_chat(videos_actuales)
         if analisis_actual is None:
+            if _es_pregunta_bibliografica(mensaje):
+                return responder_chat_bibliografia(mensaje)
             return (
                 "**Resultados de tu análisis**\nNo encuentro una corrida vigente con los datos "
                 "actuales. Escribí «analizar» para generar el informe y después preguntame por "
@@ -653,10 +770,10 @@ def responder_chat_inicial(mensaje):
             )
         return responder_chat_resultados(mensaje, analisis_actual)
 
-    if paso and _es_pregunta_bibliografica(mensaje):
-        if _es_consulta_fisica_chat(mensaje):
-            return responder_chat_bibliografia(mensaje)
-        return _mensaje_fuera_de_alcance()
+    if _es_pregunta_bibliografica(mensaje) and not (
+        paso and _es_respuesta_dato_chat(mensaje, paso)
+    ):
+        return responder_chat_bibliografia(mensaje)
 
     if paso == "regla":
         medida_longitud = _leer_longitud_chat(mensaje)
@@ -669,10 +786,14 @@ def responder_chat_inicial(mensaje):
         if sigma_longitud_m is not None:
             st.session_state["sigma_longitud_regla_m"] = sigma_longitud_m
         st.session_state["longitud_confirmada_chat"] = True
-        st.session_state["firma_regla_confirmada_chat"] = firma_regla
+        st.session_state["firma_regla_confirmada_chat"] = (
+            firma_regla if firma_regla and len(firma_regla[1]) == 2 else None
+        )
         if st.session_state.get("masas_confirmadas_chat"):
             st.session_state["paso_datos_chat"] = None
-            st.session_state["analisis_ocupado"] = True
+            pendiente_marcado = _preparar_analisis_chat(videos_actuales)
+            if pendiente_marcado:
+                return "Anoté la longitud actualizada. " + pendiente_marcado
             return "Anoté la longitud actualizada. Voy a regenerar el informe con la trayectoria guardada, sin volver a seguir el video."
         st.session_state["paso_datos_chat"] = "fuente_dinamica"
         ajuste = _resumen_ajuste_chat(st.session_state.get("diagnosticos_chat", []))
@@ -769,11 +890,13 @@ def responder_chat_inicial(mensaje):
             resultado_masa = ""
         st.session_state["paso_datos_chat"] = None
         st.session_state["masas_confirmadas_chat"] = True
-        st.session_state["analisis_ocupado"] = True
         if omitir_masa_resorte:
             resultado_masa += (
                 "Tomé la masa del resorte como cero (aproximación). "
             )
+        pendiente_marcado = _preparar_analisis_chat(videos_actuales)
+        if pendiente_marcado:
+            return resultado_masa + pendiente_marcado
         return resultado_masa + "Listo, genero el informe con las trayectorias guardadas."
 
     if not _es_pedido_analisis(mensaje):
@@ -831,10 +954,10 @@ if not st.session_state.get("interfaz_cargada", False):
             }
             .resorte-skeleton-layout {
                 display: grid !important;
-                grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr) !important;
-                gap: 2rem;
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 1.5rem;
                 width: 100%;
-                max-width: 1800px;
+                max-width: 1100px;
                 margin: auto;
                 align-items: start;
             }
@@ -897,26 +1020,14 @@ if not st.session_state.get("interfaz_cargada", False):
                     <div class="resorte-skeleton-bubble short resorte-skeleton-box"></div>
                   </div>
                   <div class="resorte-skeleton-input"></div>
-                </section>
-                <section class="resorte-skeleton-panel">
-                  <div class="resorte-skeleton-block title"></div>
-                  <div class="resorte-skeleton-block short"></div>
-                  <div class="resorte-skeleton-box resorte-skeleton-upload"></div>
                   <div class="resorte-skeleton-block section-title"></div>
-                  <div class="resorte-skeleton-block short"></div>
                   <div class="resorte-skeleton-box resorte-skeleton-preview"></div>
                   <div class="resorte-skeleton-box resorte-skeleton-control"></div>
-                  <div class="resorte-skeleton-block section-title"></div>
-                  <div class="resorte-skeleton-control"></div>
-                  <div class="resorte-skeleton-box resorte-skeleton-preview"></div>
-                  <div class="resorte-skeleton-block section-title"></div>
                   <div class="resorte-skeleton-input-row">
                     <div class="resorte-skeleton-input"></div>
                     <div class="resorte-skeleton-input"></div>
                     <div class="resorte-skeleton-input"></div>
                   </div>
-                  <div class="resorte-skeleton-box resorte-skeleton-control"></div>
-                  <div class="resorte-skeleton-button resorte-skeleton-input"></div>
                 </section>
               </div>
             </div>
@@ -924,14 +1035,18 @@ if not st.session_state.get("interfaz_cargada", False):
             unsafe_allow_html=True,
         )
 
-chat_col, analizador_col = st.columns([1, 3], gap="large")
+chat_col = st.container()
 with chat_col:
-    st.subheader("Chat del análisis")
-    st.caption("Física mecánica y análisis de tus videos")
+    st.title("Chat del análisis")
+    st.caption(
+        "Adjuntá tus videos con el clip del cuadro de mensaje. Te pido los datos "
+        "obligatorios y te devuelvo el análisis; también podés consultar la bibliografía."
+    )
     bienvenida_chat = (
-        "Hola. Podés preguntarme sobre física mecánica o pedirme que analice tus videos. "
-        "Para empezar, subí los videos, marcá la regla y el punto de seguimiento, "
-        "y escribí «analizar»."
+        "Hola. Podés adjuntar uno o varios videos con el clip 📎 y preguntarme sobre "
+        "física mecánica o la bibliografía de la cátedra. Cuando reciba un video te "
+        "pido los datos obligatorios y abro sola los selectores dentro del chat para "
+        "que marques la regla y la masa, y te devuelvo el análisis."
     )
     st.session_state.setdefault(
         "conversacion_analisis",
@@ -942,46 +1057,63 @@ with chat_col:
     )
     if st.session_state.conversacion_analisis and st.session_state.conversacion_analisis[0].get("role") == "assistant":
         st.session_state.conversacion_analisis[0]["content"] = bienvenida_chat
-    historial_chat = st.container(height=560, border=True)
+    historial_chat = st.container(border=True)
     with historial_chat:
         for mensaje in st.session_state.conversacion_analisis:
             with st.chat_message(mensaje["role"]):
                 st.write(mensaje["content"])
 
     entrada_chat = st.chat_input(
-        "Escribí tu mensaje",
+        "Escribí tu mensaje o adjuntá un video…",
         key="entrada_chat_analisis",
+        accept_file="multiple",
+        file_type=["mp4", "avi", "mov", "mkv"],
+        max_upload_size=200,
     )
-    if entrada_chat:
-        st.session_state.conversacion_analisis.append(
-            {"role": "user", "content": entrada_chat}
-        )
-        with historial_chat:
-            with st.chat_message("user"):
-                st.write(entrada_chat)
-            with st.chat_message("assistant"):
-                with st.spinner("Buscando respuesta…"):
-                    respuesta = responder_chat_inicial(entrada_chat)
-                st.write(respuesta)
-        st.session_state.conversacion_analisis.append(
-            {"role": "assistant", "content": respuesta}
-        )
+    if entrada_chat is not None:
+        mensaje_texto = ""
+        archivos = []
+        if isinstance(entrada_chat, str):
+            mensaje_texto = entrada_chat
+        else:
+            mensaje_texto = getattr(entrada_chat, "text", "") or ""
+            archivos = list(getattr(entrada_chat, "files", []) or [])
+        if archivos:
+            anteriores = st.session_state.get("videos_experimento") or []
+            _limpiar_estado_videos_chat(anteriores)
+            st.session_state["videos_experimento"] = archivos
+            st.session_state["firma_masas_chat"] = tuple(video.file_id for video in archivos)
+            contenido_usuario = (
+                "Adjunto " + ("un video" if len(archivos) == 1 else f"{len(archivos)} videos")
+                + ": " + ", ".join(archivo.name for archivo in archivos) + "."
+            )
+            respuesta = _mensaje_videos_recibidos_chat(archivos)
+            st.session_state["paso_datos_chat"] = "regla"
+            st.session_state["mostrar_calibracion_chat"] = True
+            _agregar_mensaje_chat("user", contenido_usuario)
+            _agregar_mensaje_chat("assistant", respuesta)
+            with historial_chat:
+                with st.chat_message("user"):
+                    st.write(contenido_usuario)
+                with st.chat_message("assistant"):
+                    st.write(respuesta)
+        if mensaje_texto.strip():
+            _agregar_mensaje_chat("user", mensaje_texto)
+            with historial_chat:
+                with st.chat_message("user"):
+                    st.write(mensaje_texto)
+                with st.chat_message("assistant"):
+                    with st.spinner("Buscando respuesta…"):
+                        respuesta = responder_chat_inicial(mensaje_texto)
+                    st.write(respuesta)
+            _agregar_mensaje_chat("assistant", respuesta)
         st.rerun()
 
-with analizador_col:
-    st.title("Análisis de movimiento de un resorte")
-    st.write(
-        "Subí uno o varios videos del experimento y completá los datos para generar "
-        "el informe. Los videos se procesan en una carpeta temporal y no se guardan "
-        "en el repositorio."
-    )
-
-    if "analisis_ocupado" not in st.session_state:
-        st.session_state.analisis_ocupado = False
+with historial_chat:
     st.markdown(
         """
         <style>
-        .block-container { max-width: 1800px !important; padding-left: 2rem; padding-right: 2rem; }
+        .block-container { max-width: 1100px !important; padding-left: 2rem; padding-right: 2rem; }
         div[data-testid="stNumberInput"] { max-width: 170px !important; }
         div[data-testid="stSelectbox"] { max-width: 230px !important; }
         div[data-testid="stTextInput"] { max-width: 320px !important; }
@@ -1088,14 +1220,31 @@ with analizador_col:
             return ruta_salida.read_bytes(), preanalisis
 
 
-    videos = st.file_uploader(
-        "Videos del experimento",
-        type=["mp4", "avi", "mov", "mkv"],
-        accept_multiple_files=True,
-        key="videos_experimento",
-        help="Subí uno o varios videos del mismo setup/cámara. Si subís varias repeticiones se van a agregar automáticamente.",
+    videos = st.session_state.get("videos_experimento") or []
+    mostrar_calibracion = st.session_state.get("mostrar_calibracion_chat", False)
+    if not mostrar_calibracion:
+        st.markdown(
+            "<style>div[class*='herramientas_calibracion_chat'] "
+            "{ display: none !important; }</style>",
+            unsafe_allow_html=True,
+        )
+    pila_herramientas = ExitStack()
+    pila_herramientas.enter_context(
+        st.container(key=f"herramientas_calibracion_chat_{int(mostrar_calibracion)}")
     )
+    if not videos:
+        st.info("Todavía no hay videos en el chat. Usá el clip del cuadro de mensaje para adjuntar uno o varios.")
+    else:
+        st.caption("Videos adjuntados al chat: " + ", ".join(video.name for video in videos))
+        if st.button("Quitar videos y empezar de nuevo", key="boton_quitar_videos_chat"):
+            _limpiar_estado_videos_chat(videos)
+            st.session_state["videos_experimento"] = []
+            _agregar_mensaje_chat(
+                "assistant", "Quité los videos del chat. Podés adjuntar otros cuando quieras."
+            )
+            st.rerun()
 
+    st.subheader("Calibración y seguimiento")
     frame_size = None
     punto_tracking = None
     puntos_regla = []
@@ -1382,7 +1531,7 @@ with analizador_col:
         f"Resorte: {masa_resorte_g:.3f} g = {masa_resorte:.6f} kg"
     )
 
-    with st.form("parametros_analisis"):
+    with st.expander("Opciones avanzadas del análisis", expanded=False):
         with st.container(border=True):
             st.markdown("**Calibración con regla**")
             puntos = None
@@ -1459,18 +1608,6 @@ with analizador_col:
                 help="Incerteza de cada elongación medida, por ejemplo la resolución de la regla. Se usa para calcular la incerteza de la constante elástica estática.",
             )
 
-        ejecutar = st.form_submit_button(
-            "Analizando…" if st.session_state.analisis_ocupado else "Analizar videos",
-            type="secondary" if st.session_state.analisis_ocupado else "primary",
-            disabled=(
-                not videos
-                or len(puntos_regla) != 2
-                or (usar_punto_tracking and (punto_tracking is None or bool(sin_punto_propio)))
-                or st.session_state.analisis_ocupado
-            ),
-            key="boton_analizar_videos",
-        )
-
     firma = (
         tuple((video.file_id, video.name) for video in videos) if videos else (),
         metodo_tracking if videos else None,
@@ -1494,14 +1631,41 @@ with analizador_col:
         punto_tracking if usar_punto_tracking and sin_punto_propio else None,
     )
 
-    if ejecutar and not st.session_state.analisis_ocupado:
-        st.session_state.analisis_ocupado = True
-        st.session_state.pop("error_analisis", None)
-        st.rerun()
+    if videos and not st.session_state.get("analisis_ocupado", False):
+        st.divider()
+        if st.button(
+            "Confirmar marcado y analizar",
+            key="confirmar_marcado_chat",
+            type="primary",
+            use_container_width=True,
+        ):
+            pendientes_confirmacion = _estado_preparacion_chat(videos)
+            if pendientes_confirmacion:
+                faltantes_confirmacion = "\n".join(
+                    f"- {pendiente.capitalize()}"
+                    for pendiente in pendientes_confirmacion
+                )
+                _agregar_mensaje_chat("user", "Confirmo el marcado")
+                _agregar_mensaje_chat(
+                    "assistant",
+                    "Todavía falta completar en el chat:\n"
+                    + faltantes_confirmacion
+                    + "\nMarcá y volvé a tocar el botón.",
+                )
+            else:
+                st.session_state["mostrar_calibracion_chat"] = False
+                respuesta_confirmacion = responder_chat_inicial("analizar")
+                _agregar_mensaje_chat("user", "Confirmo el marcado; analizá.")
+                _agregar_mensaje_chat("assistant", respuesta_confirmacion)
+            st.rerun()
+
+    pila_herramientas.close()
 
     if st.session_state.analisis_ocupado:
+
+        st.session_state.pop("error_analisis", None)
         if not videos:
-            st.session_state["error_analisis"] = "Cargá al menos un video."
+            st.session_state["error_analisis"] = "Adjuntá al menos un video en el chat."
         elif usar_punto_tracking and punto_tracking is None:
             st.session_state["error_analisis"] = "Hacé clic en el punto de la masa antes de analizar."
         elif not frame_size or puntos is None:
@@ -1689,11 +1853,19 @@ with analizador_col:
                         "zip": paquete.getvalue(),
                         "fallidos": fallidos,
                     }
+                    _agregar_mensaje_chat(
+                        "assistant", _resumen_analisis_chat(st.session_state["ultimo_analisis"])
+                    )
                     barra.progress(100, text="Análisis completo")
             except (ValueError, RuntimeError) as exc:
                 st.session_state["error_analisis"] = str(exc)
             except Exception as exc:
                 st.session_state["error_analisis"] = f"{type(exc).__name__}: {exc}"
+        if st.session_state.get("error_analisis"):
+            _agregar_mensaje_chat(
+                "assistant",
+                "No pude completar el análisis: " + st.session_state["error_analisis"],
+            )
         st.session_state.analisis_ocupado = False
         st.rerun()
 
@@ -1702,7 +1874,7 @@ with analizador_col:
 
     analisis = st.session_state.get("ultimo_analisis")
     if analisis and analisis["firma"] == firma:
-        st.subheader("Resultados")
+        st.subheader("Detalle del informe")
         if analisis["resultados"]:
             datos = analisis["resultados"]
             filas_resumen = []

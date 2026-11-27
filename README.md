@@ -50,14 +50,23 @@ Desde la carpeta `agente-resorte`, arrancá la interfaz:
 .\.venv\Scripts\python.exe -m streamlit run .\app.py
 ```
 
-En la página podés subir una o varias repeticiones, ingresar las masas y elegir el eje y
-el color de la marca que se sigue. Para la escala espacial, indicá los px/m conocidos con
-su incerteza, o medí una regla visible en el primer video ingresando las coordenadas de
-sus extremos. El FPS real y el chequeo estático son opcionales.
+La interfaz es solo un chat: adjuntá uno o varios videos con el clip del cuadro de
+mensaje. El asistente te pide los datos obligatorios (longitud de la regla, masa
+colgante o k medido, y masa del resorte) y abre solo, justo debajo de ese mensaje,
+los selectores para marcar con clic los dos extremos de la regla en el cuadro de
+referencia y el punto de la masa en cada video. Después tocá **Confirmar marcado y
+analizar**: si falta algún dato numérico, el chat lo pide y luego devuelve el informe.
+Si cerraste los selectores, escribí **calibrar** para volver a abrirlos; **ocultar
+calibracion** los esconde. También podés elegir el método MOG2, que no requiere marcar
+la masa. Las opciones avanzadas (eje, ventana de filtrado y chequeo estático) quedan
+plegadas.
 
-Al terminar, la interfaz muestra los resultados y gráficos, y permite descargar el
-informe, el JSON o un ZIP con todos los archivos generados. Los videos se procesan desde
-una carpeta temporal; no los agregues al repositorio.
+Al terminar, el chat devuelve el resumen del análisis y podés preguntar por cualquier
+magnitud (período, ω, γ, k, amplitudes, energías). En el mismo chat están el detalle,
+los gráficos y los botones para descargar el informe, el JSON o un ZIP con todos los
+archivos generados. Las preguntas sobre física se responden con la bibliografía de la
+cátedra y sus citas. Los videos se procesan desde una carpeta temporal; no los agregues
+al repositorio.
 
 ## CON RESPECTO A LOS VIDEOS ##
 No suban videos al repo. Pesan mucho. Pónganlos en Google Drive y dejen el link en el README (agrego *.mp4 al .gitignore)
