@@ -1,5 +1,7 @@
 # Estado del analizador de resorte — 15/11/2026
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 **Proyecto:** Grupo 4, Línea III, movimiento 3 (resorte)  
 **Repositorio:** `C:\Users\crowl\agente-resorte-grupo4`  
 **Commit de referencia:** `03463ed` (`fix: calidad.py; main.py (nuevos flags); Nuevos tests y artefactos de verificación`)  
@@ -240,7 +242,7 @@ Reanálisis exacto que reproduce la corrida `reales` (desde `agente-resorte/`):
   --trayectoria salidas\resultado_masas_g8\Video4_R1_P1_px.csv `
   --masa-g 64.55 --sigma-masa 0.000014 `
   --masa-resorte-g 9.73 --sigma-masa-resorte 0.00001 `
-  --px-por-m 2262 --sigma-px-por-m 20 `
+  --px-por-m <px/m> --sigma-px-por-m <px/m> `
   --ventana 11 --eje y `
   --salidas salidas\verificacion\mejoras\reales
 ```
@@ -251,15 +253,15 @@ Ruta para volver a rastrear desde los videos (no reejecutada en esta sesión): u
 # Video2 y Video3: --desde 0 por defecto
 .\venv\Scripts\python.exe main.py datos\Video2_R1_P1.MOV --punto 850 700 `
   --masa-g 64.55 --sigma-masa 0.000014 --masa-resorte-g 9.73 --sigma-masa-resorte 0.00001 `
-  --px-por-m 2262 --sigma-px-por-m 20 --eje y --ventana 11 --salidas salidas\repro\Video2
+  --px-por-m <px/m> --sigma-px-por-m <px/m> --eje y --ventana 11 --salidas salidas\repro\Video2
 
 .\venv\Scripts\python.exe main.py datos\Video3_R1_P1.MOV --punto 840 708 `
   --masa-g 64.55 --sigma-masa 0.000014 --masa-resorte-g 9.73 --sigma-masa-resorte 0.00001 `
-  --px-por-m 2262 --sigma-px-por-m 20 --eje y --ventana 11 --salidas salidas\repro\Video3
+  --px-por-m <px/m> --sigma-px-por-m <px/m> --eje y --ventana 11 --salidas salidas\repro\Video3
 
 .\venv\Scripts\python.exe main.py datos\Video4_R1_P1.MOV --punto 875 675 --desde 37.001 `
   --masa-g 64.55 --sigma-masa 0.000014 --masa-resorte-g 9.73 --sigma-masa-resorte 0.00001 `
-  --px-por-m 2262 --sigma-px-por-m 20 --eje y --ventana 11 --salidas salidas\repro\Video4
+  --px-por-m <px/m> --sigma-px-por-m <px/m> --eje y --ventana 11 --salidas salidas\repro\Video4
 ```
 
 Pruebas:

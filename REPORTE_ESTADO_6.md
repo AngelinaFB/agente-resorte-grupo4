@@ -1,5 +1,7 @@
 # Reporte de estado 6
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 **Fecha:** 27 de noviembre de 2026
 **Proyecto:** Analizador de video de un resorte
 

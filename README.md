@@ -30,7 +30,7 @@ Desde la carpeta `agente-resorte`:
 .\.venv\Scripts\python.exe -m streamlit run .\app.py
 ```
 
-Para reconstruir el índice después de cambiar los PDF, ejecutá `.setup-chatbot.ps1 -RebuildIndex` desde esa misma carpeta.
+Para reconstruir el índice después de cambiar los PDF, ejecutá `.\setup-chatbot.ps1 -RebuildIndex` desde esa misma carpeta.
 
 ## DATOS DE LA ESTRUCTURA GENERAL ##
 
@@ -81,8 +81,11 @@ No suban videos al repo. Pesan mucho. Pónganlos en Google Drive y dejen el link
 
 ## RESPECTO A CADA ARCHIVO
 # Calibracion
-> En el sintético no hay regla, por eso el __main__ usa 2000 px/m directo. Con videos reales usan marcar_dos_puntos + escala_px_por_m.
-> fps_real_con_led solo se usa si filman un LED o cronómetro (lo pide la receta). El Grupo 8 debería hacerlo (pedir ese dato al grupo del video).
+La escala espacial es un dato del experimento. No hay valor predeterminado para videos reales: se calcula como `s = distancia_px / longitud_real_m` a partir de dos clics sobre la regla y de la longitud real informada por quien filmó. La incerteza se propaga como `σ_s = s·√[(√2·σ_click/d)² + (σ_longitud/longitud)²]`.
+
+El valor `2000 px/m` que aparece en `generador_sintetico.py` es la verdad del video sintético usada como prueba automatizada; nunca se usa como calibración de un video real. En el estado vigente del proyecto, `2262.44 px/m` es la escala declarada por el Grupo 8 para su análisis, no una constante del agente. El detalle completo está en [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
+`fps_real_con_led` solo se usa si se filma un LED o cronómetro con el mismo setup, como pide la receta. Si no hay LED, los FPS quedan marcados como declarados y sin verificar.
 
 # Señal
 >Cómo probarlo
@@ -103,16 +106,28 @@ python generador_sintetico.py --semilla 1 --salida sint1.mp4
 python generador_sintetico.py --semilla 2 --salida sint2.mp4
 
 # Main
-Prueba con el sintético:
+Prueba con el sintético (la escala es la verdad del generador, no una calibración real):
 python generador_sintetico.py
 python tracking.py sintetico.mp4 --ver
 
-Con videos reales:
-python main.py videos/*.mp4 --masa 0.250 --masa-resorte 0.030 --regla-m 0.30 --fps-real 29.97 \
-  --eje y --masas-estaticas 0.1 0.2 0.3 0.4 --elongaciones 0.082 0.165 0.249 0.330
+Con videos reales, calculando la escala desde la regla:
+python main.py videos/*.mp4 --masa <kg> --sigma-masa <kg> --masa-resorte <kg> --sigma-masa-resorte <kg> \
+  --regla-m <longitud_regla_m> --sigma-regla-m <sigma_m> --sigma-click-px <px> \
+  --fps-real <fps_declarado> --eje y \
+  --masas-estaticas <kg...> --elongaciones <m...>
+
+O, si el experimentador ya informó la escala y su incerteza:
+python main.py videos/*.mp4 --masa <kg> --sigma-masa <kg> \
+  --px-por-m <px/m> --sigma-px-por-m <px/m> --eje y
+
+`--px-por-m` y `--regla-m` son mutuamente excluyentes. Con videos reales, completá siempre la incerteza de la escala. Si la validación de calibración produce advertencias, el análisis se bloquea salvo que se agregue `--confirmar-calibracion-advertencias`; los errores no se pueden confirmar.
 
 Argumentos de incerteza:
-- `--sigma-px-por-m`: obligatorio si se usa `--px-por-m` (incerteza de la escala en px/m); sin él main.py aborta.
+- `--px-por-m` / `--sigma-px-por-m`: escala declarada por el experimentador y su incerteza, en px/m. El segundo es obligatorio con el primero.
+- `--regla-m` / `--sigma-regla-m`: longitud real de la regla y su incerteza, en metros; requiere marcar dos extremos.
+- `--sigma-click-px`: incerteza del marcado de cada extremo, en píxeles; se guarda en `resultados.json` junto con los puntos usados.
+- `--confirmar-calibracion-advertencias`: acepta explícitamente advertencias de calibración; no habilita calibraciones con errores.
+- `--escala-referencia-px-por-m` / `--sigma-escala-referencia-px-por-m`: comparación informativa externa; nunca reemplaza la escala calculada.
 - `--sigma-g`: incerteza de g para el k estático, en m/s² (default 0.01).
 - `--sigma-elongacion`: incerteza de cada elongación para el k estático, en m (un valor o uno por punto); si no se da, el informe lo anota en limitaciones.
 

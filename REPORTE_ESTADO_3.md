@@ -1,5 +1,7 @@
 # REPORTE_ESTADO_3 — Estado del proyecto (Grupo 4, Línea III, movimiento 3: resorte)
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 Actualización al 29 de octubre de 2026. Este reporte resume el trabajo realizado en la sesión y los dos pendientes principales acordados por el grupo. No reemplaza la consigna del curso ni afirma validación con videos reales.
 
 ## Resumen

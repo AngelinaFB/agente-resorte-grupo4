@@ -168,17 +168,21 @@ def incerteza_cruda(dt, sx):
     return sv, sa
 
 
-def comparar_crudo_filtrado(r, corr_v=None):
+def comparar_crudo_filtrado(r, corr_v=None, corr_escala=None):
     """RMS de (crudo - filtrado) para x, v y a con la ventana vigente: cuánto mueve el
     filtro a cada magnitud. Devuelve {magnitud con unidad: float o ufloat}.
 
     corr_v: ufloat(1, σ_fps/fps), si se conoce la incerteza del fps. v = Δx/Δt ∝ fps y
     a ∝ fps², así que se escalan por corr_v y corr_v²; x no depende del fps. None = sin
-    σ_fps (valores planos, como antes).
+    σ_fps (valores planos, como antes). corr_escala: ufloat(1, σ_s/s) para la sistemática
+    común de la calibración espacial; escala x, v y a, y se correlaciona entre magnitudes.
     """
     def rms(k):
         return float(np.sqrt(np.mean((np.asarray(r[k + "_c"]) - np.asarray(r[k + "_f"])) ** 2)))
     out = {"RMS x (m)": rms("x"), "RMS v (m/s)": rms("v"), "RMS a (m/s²)": rms("a")}
+    if corr_escala is not None:
+        for clave in out:
+            out[clave] = out[clave] * corr_escala
     if corr_v is not None:
         out["RMS v (m/s)"] = out["RMS v (m/s)"] * corr_v
         out["RMS a (m/s²)"] = out["RMS a (m/s²)"] * corr_v ** 2

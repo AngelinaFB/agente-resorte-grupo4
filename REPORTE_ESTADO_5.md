@@ -1,5 +1,7 @@
 # REPORTE_ESTADO_5 — Auditoría de estado (Grupo 4, Línea III, Resorte)
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 - **Fecha:** 2026-11-26
 - **Repo:** `C:\Users\crowl\agente-resorte-grupo4` (rama `main`, up to date with `origin/main`)
 - **Alcance:** auditoría solicitada (tareas 0-10). No se modificó código ni datos experimentales; no se hicieron commits/push. Experimentos nuevos solo en `agente-resorte/salidas/verificacion/estado5/` (ignorada por `salidas/` en `.gitignore`).
@@ -43,7 +45,7 @@ Todas las salidas nuevas en `agente-resorte/salidas/verificacion/estado5/`.
 
 | Corrida | Tipo | Comando/resumen | Resultado | Clasificación |
 |---|---:|---|---|---|
-| Reales G8 Video2/3/4 R1_P1 | Real, reanálisis `--trayectoria` | `main.py --trayectoria .../reales/Video{2,3,4}_R1_P1_px.csv --masa-g 64.55 --masa-resorte-g 9.73 --sigma-masa 0.000014 --sigma-masa-resorte 0.00001 --px-por-m 2262 --sigma-px-por-m 20 --salidas salidas/verificacion/estado5/reales_g8` | 3/3 aceptables. T: 0.642883±?, 0.642034, 0.641280 s; k_mef: 6.47565, 6.49280, 6.50806 N/m. Agregado: T=0.642066±0.000463 s (stat), IC95 t semiancho 0.001992 s; k=6.49217±0.009462 N/m; x_eq=9.754±0.010 cm. | **Real, reanálisis desde CSV existente** |
+| Reales G8 Video2/3/4 R1_P1 | Real, reanálisis `--trayectoria` | `main.py --trayectoria .../reales/Video{2,3,4}_R1_P1_px.csv --masa-g 64.55 --masa-resorte-g 9.73 --sigma-masa 0.000014 --sigma-masa-resorte 0.00001 --px-por-m <px/m> --sigma-px-por-m <px/m> --salidas salidas/verificacion/estado5/reales_g8` | 3/3 aceptables. T: 0.642883±?, 0.642034, 0.641280 s; k_mef: 6.47565, 6.49280, 6.50806 N/m. Agregado: T=0.642066±0.000463 s (stat), IC95 t semiancho 0.001992 s; k=6.49217±0.009462 N/m; x_eq=9.754±0.010 cm. | **Real, reanálisis desde CSV existente** |
 | Sintético G8 (k=6.49) | Sintético | Generado con `generador_sintetico.py` (k=6.49, m=0.06779333, γ=0.01, A=0.06, 60 fps, 30 s, 2000 px/m, ruido 0, blur 1, vertical, seed 1), T verdad 0.6422 s; analizado con punto (320,360), masas G8, `--sin-recorte` | Aceptable. T=0.64217179±0.00000112 s; k_mef=6.49000±0.00138 N/m; x_eq=9.757±0.010 cm. | **Sintético, corrida nueva estado5** |
 | Sintético clásico k=12 | Sintético | `generador_sintetico.py` default (k=12, m=0.2, γ=0.15, A=0.05, 30 fps, 8 s, 2000 px/m, ruido 4, blur 5, seed 1), T verdad 0.8113 s; punto (420,240), m=0.2 kg, m_resorte=0 | Aceptable. T=0.81130691±0.00003588 s; k_mef=12.00013±0.06001 N/m; x_eq=16.350±0.017 cm. Advertencia esperada: sigma masa resorte 0. | **Sintético, corrida nueva estado5** |
 | Sintético G8 10x masas | Sintético | Mismo video G8, masas 645.5 g / 97.3 g, punto (320,360) | Aceptable por criterios calidad; T igual (0.64217179±0.00000112 s) porque depende de trayectoria; k_mef escala a 64.90001±0.01378 N/m; x_eq=9.757±0.010 cm; **sin aviso de extensión** (no escala con m/k cuando ambas escalan igual). | **Sintético, evidencia de regla de masas incompleta** |
@@ -95,7 +97,7 @@ Todas las salidas nuevas en `agente-resorte/salidas/verificacion/estado5/`.
 ## 8) No verificado / preguntas para Brian
 
 - Confirmar medición física de masas G8 (64.55 g, 9.73 g) con hoja/foto/registro.
-- Confirmar escala px/m con regla/ancho recipiente y su σ; validar 2262±20 px/m.
+- Confirmar escala px/m con regla/ancho recipiente y su σ; validar la escala declarada por el experimentador, sin reutilizar valores históricos como constantes.
 - Medir fps real con LED o referencia temporal.
 - Obtener k estático y x_eq medida para misma configuración.
 - Conseguir videos/repeticiones con otras masas para “T² contra masa”.

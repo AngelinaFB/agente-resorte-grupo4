@@ -1,5 +1,7 @@
 # REPORTE_ESTADO_4 — Auditoría del estado actual (Grupo 4, Línea III, movimiento 3: resorte)
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 Actualización al 8 de noviembre de 2026. Este reporte audita el estado del repositorio después del commit `1b3be24` y separa lo verificado de lo que sigue pendiente. No reemplaza la consigna del curso ni afirma validación con datos reales del Grupo 8.
 
 ## Resumen ejecutivo
@@ -288,7 +290,7 @@ git diff 7251ffa..HEAD -- agente-resorte/main.py
 git show 7251ffa:agente-resorte/tracking.py
 .\venv\Scripts\python.exe -m py_compile ajuste.py app.py calibracion.py diag_tracking.py generador_sintetico.py main.py señal.py tracking.py
 .\venv\Scripts\python.exe main.py --help
-.\venv\Scripts\python.exe main.py <videos> --masa 0.309 --sigma-masa 0.001 --masa-resorte 0.0973 --sigma-masa-resorte 0.0001 --escala 2000 --sigma-escala 2 --salidas <audit4>\cli_real
+.\venv\Scripts\python.exe main.py <videos> --masa <kg> --sigma-masa <kg> --masa-resorte <kg> --sigma-masa-resorte <kg> --px-por-m <px/m> --sigma-px-por-m <px/m> --salidas <audit4>\cli_real
 .\venv\Scripts\python.exe <audit4>\run_sint.py
 .\venv\Scripts\python.exe <audit4>\run_real.py
 .\venv\Scripts\python.exe <audit4>\run_app_equiv.py

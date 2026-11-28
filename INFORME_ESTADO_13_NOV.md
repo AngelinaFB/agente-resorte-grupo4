@@ -1,5 +1,7 @@
 # INFORME_ESTADO_13_NOV — Estado actual del analizador de resorte
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 Fecha: 13 de noviembre de 2026  
 Proyecto: Grupo 4, Línea III, movimiento 3 (resorte)  
 Código: `agente-resorte/`  
@@ -290,7 +292,7 @@ python main.py --help
 python main.py "..\Video_R2 (online-video-cutter.com).mp4" `
   --masa 0.06961 --sigma-masa 0.00001 `
   --masa-resorte 0.00506 --sigma-masa-resorte 0.00001 `
-  --px-por-m 2262.4434 --sigma-px-por-m 15 `
+  --px-por-m <px/m> --sigma-px-por-m <px/m> `
   --punto 925 802 `
   --salidas "C:\Users\angel\AppData\Local\Temp\opencode\video_r2\salidas_r2_925_802"
 ```

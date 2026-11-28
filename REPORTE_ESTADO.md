@@ -1,5 +1,7 @@
 # REPORTE_ESTADO — auditoría vs consigna (Grupo 4, Línea III, movimiento 3: Resorte)
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 Auditoría hecha sobre el árbol de trabajo limpio (`git status`: nada para commit) + ejecución
 de prueba del pipeline con videos sintéticos en un directorio temporal (fuera del repo, sin tocar código).
 

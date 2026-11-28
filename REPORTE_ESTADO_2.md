@@ -1,5 +1,7 @@
 # REPORTE_ESTADO_2 — Auditoría del proyecto (Grupo 4, Línea III, movimiento 3: Resorte)
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 Auditoría sobre el árbol de trabajo limpio (`git status` inicial: sin cambios) y ejecuciones de prueba
 **fuera del repo** (`C:\Users\crowl\AppData\Local\Temp\opencode\audit2`). No se modificó ni borró ningún
 archivo de código; este informe es el único archivo nuevo.

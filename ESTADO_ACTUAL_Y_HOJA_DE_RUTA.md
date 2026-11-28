@@ -1,5 +1,7 @@
 # Estado actual y hoja de ruta — Grupo 4
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de este informe corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 **Auditoría documental y técnica:** 9 de noviembre de 2026.  
 **Alcance:** inspección del checkout actual. No se modificó código ni se ejecutó una nueva batería de pruebas durante esta auditoría.
 

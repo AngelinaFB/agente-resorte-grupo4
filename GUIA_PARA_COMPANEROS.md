@@ -1,5 +1,7 @@
 # Guía para compañeros — Grupo 4
 
+> **Documento histórico.** Los valores de escala y los comandos de calibración de esta guía corresponden al estado auditado en su fecha; no deben ejecutarse como configuración vigente. La escala la ingresa el experimentador. Estado actual: [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md).
+
 Esta guía describe el checkout local auditado el 9 de noviembre de 2026. **No todo ese estado está todavía en Git:** el último commit es `ac04b16` en `origin/main`, mientras que módulos del chatbot hasta 3C, pruebas e informes recientes permanecen modificados o sin seguimiento. Clonar el remoto ahora no reproducirá todo lo descrito aquí. Primero el grupo debe revisar y compartir esos cambios por Git. No se hizo commit como parte de esta tarea.
 
 ## A. Requisitos previos
@@ -130,7 +132,7 @@ El procesamiento por CLI está en `main.py`. Para ver argumentos reales antes de
 python main.py --help
 ```
 
-El CLI requiere al menos la ruta del video y `--masa`; la escala se informa con los argumentos `--px-por-m` más `--sigma-px-por-m`, o mediante `--regla-m` y selección visual. El informe raíz `README.md` contiene un ejemplo con los parámetros del experimento. No existe video de medición real dentro del checkout auditado.
+El CLI requiere al menos la ruta del video y `--masa`; la escala se informa con `--px-por-m` más `--sigma-px-por-m`, o con `--regla-m`, `--sigma-regla-m`, `--sigma-click-px` y selección visual. El README raíz usa marcadores para esos valores y el estado vigente se describe en [INFORME_ESTADO_2026-11-28.md](INFORME_ESTADO_2026-11-28.md). No existe video de medición real dentro del checkout auditado.
 
 ### Chatbot (línea de comandos)
 

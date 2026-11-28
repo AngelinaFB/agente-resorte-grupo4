@@ -15,7 +15,8 @@ import cv2
 from uncertainties import ufloat
 
 from tracking import trackear, guardar_metadatos, ruta_metadatos
-from calibracion import marcar_dos_puntos, escala_px_por_m, a_metros, fps_real_con_led
+from calibracion import (marcar_dos_puntos, escala_px_por_m, escala_desde_valor,
+                         dimensiones_video, a_metros, fps_real_con_led)
 from señal import (rellenar_nan, procesar, detectar_inicio, detectar_inicio_detalle,
                    graficar as graficar_senal, comparar_crudo_filtrado)
 from ajuste import (ajustar, parametros_con_incerteza, cantidades, k_estatico,
@@ -34,6 +35,141 @@ def fmt(u, unidad=""):
 
 
 TAG_COMUN = "comun:"
+
+
+def correccion_escala(escala):
+    """Factor común 1 ± σ_s/s para propagar la calibración como sistemática."""
+    if escala is None:
+        return None
+    try:
+        valor, sigma = float(escala[0]), float(escala[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    if valor <= 0 or sigma <= 0:
+        return None
+    return ufloat(1.0, sigma / valor, tag=TAG_COMUN + "escala")
+
+
+def json_escala(escala, a=None):
+    """Serializa la escala con origen, datos crudos, validación y comparación."""
+    if escala is None:
+        return None
+    metadatos = dict(getattr(escala, "metadatos", {}) or {})
+    validacion = dict(metadatos.get("validacion") or {})
+    return {
+        "valor": float(escala[0]),
+        "sigma": float(escala[1]),
+        "incerteza": float(escala[1]),
+        "unidad": "px/m",
+        "origen": getattr(a, "escala_origen", None) or metadatos.get("origen", "no informado"),
+        "metodo": metadatos.get("metodo"),
+        "formula": metadatos.get("formula"),
+        "p1_px": metadatos.get("p1"),
+        "p2_px": metadatos.get("p2"),
+        "distancia_px": metadatos.get("distancia_px"),
+        "longitud_regla_m": metadatos.get("longitud_m"),
+        "sigma_longitud_regla_m": metadatos.get("sigma_longitud_m"),
+        "sigma_punto_px": metadatos.get("sigma_punto_px"),
+        "sigma_distancia_px": metadatos.get("sigma_distancia_px"),
+        "incerteza_relativa": validacion.get("incerteza_relativa"),
+        "validacion": validacion,
+        "comparacion_referencia": metadatos.get("escala_referencia"),
+        "dato_del_usuario": bool(metadatos.get("dato_del_usuario", True)),
+        "valor_predeterminado_usado": bool(metadatos.get("valor_predeterminado_usado", False)),
+        "propagacion": {
+            "posiciones_y_amplitud": (
+                "σ_s se aplica como factor común después del ajuste; no altera T, ω, γ ni k"
+            ),
+            "energias": (
+                "Ec, Ep y Et usan el mismo factor común; las tres magnitudes comparten "
+                "la sistemática de escala"
+            ),
+        },
+    }
+
+
+def lineas_calibracion_md(escala, a=None):
+    """Bloque de Markdown con la trazabilidad completa de la calibración."""
+    lineas = ["## Calibración espacial", ""]
+    if escala is None:
+        lineas += ["- Escala no informada; no se pueden producir magnitudes en metros.", ""]
+        return lineas
+    metadatos = dict(getattr(escala, "metadatos", {}) or {})
+    validacion = dict(metadatos.get("validacion") or {})
+    origen = getattr(a, "escala_origen", None) or metadatos.get("origen", "no informado")
+    lineas += [
+        f"- Escala: **{fmt(ufloat(*escala), 'px/m')}** "
+        f"(incerteza relativa: {100 * float(escala[1]) / float(escala[0]):.2f} %).",
+        f"- Método: **{metadatos.get('metodo', 'no informado')}**; origen: **{origen}**.",
+        f"- Fórmula: `{metadatos.get('formula', 'no informada')}`.",
+        "- La escala se obtuvo de datos del usuario; no se fijó internamente ni se ajustó "
+        "para coincidir con otra corrida.",
+    ]
+    p1, p2 = metadatos.get("p1"), metadatos.get("p2")
+    if p1 and p2:
+        lineas += [
+            f"- Marcas: p1 = {tuple(p1)} px, p2 = {tuple(p2)} px; "
+            f"distancia = **{metadatos.get('distancia_px')} px** "
+            f"(σ = {metadatos.get('sigma_distancia_px')} px).",
+            f"- Longitud real de la regla: **{metadatos.get('longitud_m')} ± "
+            f"{metadatos.get('sigma_longitud_m')} m**.",
+            f"- Incerteza del marcado por clic: **{metadatos.get('sigma_punto_px')} px**.",
+        ]
+    lineas.append(f"- Estado de validación: **{validacion.get('estado', 'no informado')}**.")
+    for aviso in validacion.get("advertencias") or []:
+        lineas.append(f"- **ADVERTENCIA de calibración:** {aviso}.")
+    for error in validacion.get("errores") or []:
+        lineas.append(f"- **ERROR de calibración:** {error}.")
+    referencia = metadatos.get("escala_referencia")
+    if referencia:
+        lineas.append(
+            "- Referencia externa (sólo comparación, no se usa en los resultados): "
+            f"**{referencia['referencia_px_por_m']:.6g} ± "
+            f"{referencia['sigma_referencia_px_por_m']:.6g} px/m**; "
+            f"diferencia = {referencia['diferencia_relativa_pct']:+.2f} % "
+            f"(z = {referencia['z'] if referencia['z'] is not None else float('nan'):.2f})."
+        )
+    lineas += [
+        "- σ_s se propaga como sistemática común en A, posiciones, v y energías; "
+        "por diseño no modifica T, ω, γ ni k.",
+        "",
+    ]
+    return lineas
+
+
+def preparar_escala(a, videos=None):
+    """Construye y valida la escala a partir de los datos experimentales del usuario."""
+    videos = list(videos if videos is not None else getattr(a, "videos", []))
+    ancho_px = alto_px = None
+    if videos:
+        dimensiones = dimensiones_video(videos[0])
+        if dimensiones:
+            ancho_px, alto_px = dimensiones
+    referencia = getattr(a, "escala_referencia_px_por_m", None)
+    sigma_referencia = getattr(a, "sigma_escala_referencia_px_por_m", None)
+    confirma = bool(getattr(a, "confirmar_calibracion_advertencias", False))
+    if getattr(a, "px_por_m", None) is not None:
+        escala = escala_desde_valor(
+            a.px_por_m, a.sigma_px_por_m, origen="argumento (--px-por-m)",
+            ancho_px=ancho_px, alto_px=alto_px,
+            confirmar_advertencias=confirma, escala_referencia=referencia,
+            sigma_referencia=sigma_referencia,
+        )
+    else:
+        p1, p2 = marcar_dos_puntos(videos[0])
+        escala = escala_px_por_m(
+            p1, p2, a.regla_m, sigma_largo_m=a.sigma_regla_m,
+            sigma_punto_px=a.sigma_click_px, ancho_px=ancho_px, alto_px=alto_px,
+            confirmar_advertencias=confirma, origen="regla marcada con clics",
+            escala_referencia=referencia, sigma_referencia=sigma_referencia,
+        )
+    a.escala_origen = escala.metadatos.get("origen", "no informado")
+    for aviso in escala.advertencias:
+        print("ADVERTENCIA de calibración: " + aviso)
+    if escala.bloquea:
+        raise ValueError("calibración bloqueada: " + (escala.errores[0] if escala.errores
+                         else "hay advertencias sin confirmar"))
+    return escala
 
 
 def advertencias_comunes(a):
@@ -265,6 +401,8 @@ def preanalizar_video(video, progreso=None, punto_inicial=None, frame_callback=N
 
 def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
     """Completa el informe usando una trayectoria ya extraída del video o CSV."""
+    if escala is not None and getattr(escala, "bloquea", False):
+        raise ValueError("Calibración bloqueada: " + escala.validacion["motivo_bloqueo"])
     nombre = preanalisis.get("nombre") or os.path.splitext(
         os.path.basename(video or "trayectoria")
     )[0]
@@ -305,6 +443,7 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
         origen = "declarado por el video (sin verificar)"
 
     t, xm, ym, sxm, sym = a_metros(px_csv, m_csv, escala[0], escala[1])
+    corr_escala = correccion_escala(escala)
     t = t * fps_decl / fps_uso                      # corrección por fps real
     std_x = np.nanstd(xm)
     std_y = np.nanstd(ym)
@@ -395,6 +534,10 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
         p["omega"] = p["omega"] * corr
         p["gamma"] = p["gamma"] * corr
     c = cantidades(p, m, m_r)
+    p_datos = dict(p)
+    if corr_escala is not None:
+        p_datos["A"] = p["A"] * corr_escala
+        p_datos["C"] = p["C"] * corr_escala
     x_eq = extension_estatica(m, c["k_con_mef"])
     advertencias = []
     aviso_x_eq = aviso_extension_estatica(x_eq * 100.0)
@@ -405,7 +548,8 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
     r = procesar(t_rec, x_rec, ventana=a.ventana)
     # corr es el mismo objeto que escaló ω y γ: así Ec/Et y Ep/k comparten la
     # incerteza del fps y no se cuenta dos veces en Et ni en RMS a / a_max
-    Ec, Ep, Et = energias(r["x_f"], r["v_f"], c["k_con_mef"], c["m_ef"], p["C"], corr_v=corr)
+    Ec, Ep, Et = energias(r["x_f"], r["v_f"], c["k_con_mef"], c["m_ef"], p["C"],
+                          corr_v=corr, corr_escala=corr_escala)
 
     # El filtro Savitzky-Golay no tiene en cuenta los extremos: la velocidad de los
     # primeros/últimos cuadros queda sesgada. Se diagnostica contra la solución
@@ -475,8 +619,8 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
     res_plot = SimpleNamespace(best_fit=res.eval(t=t_rec - inicio))
     graficar_ajuste(t_rec, x_rec, res_plot, Ec, Ep, Et, f"{carpeta}/{nombre}_ajuste.png")
 
-    mx = maximos(p)
-    comp = comparar_crudo_filtrado(r, corr_v=corr)
+    mx = maximos(p_datos)
+    comp = comparar_crudo_filtrado(r, corr_v=corr, corr_escala=corr_escala)
     comp["RMS a / a_max del ajuste"] = comp["RMS a (m/s²)"] / mx["a_max (m/s²)"]
     ciclos = (t_rec[-1] - t_rec[0]) / T.n
     muestras_T = T.n * fps_uso
@@ -523,7 +667,7 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
     resultado = dict(
         nombre=nombre, eje=eje, T=T, omega=p["omega"], gamma=c["gamma"],
         k=c["k_con_mef"], k_sin=c["k_sin_mef"],
-        A=p["A"], C=p["C"], phi=p["phi"], x_eq=x_eq,
+        A=p_datos["A"], C=p_datos["C"], phi=p["phi"], x_eq=x_eq,
         redchi=float(getattr(res, "redchi_estandar", res.redchi)),
         perdidos=perdidos,
         perdidos_analisis=perdidos_analisis, seguimiento=seguimiento,
@@ -546,6 +690,7 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
         motivo_alerta_T_cruces=motivo_T_cruces,
         fps_decl=fps_decl, fps_uso=fps_uso, fps_sigma=fps_sigma, fps_origen=origen,
         maximos=mx, energia=energia, energia_borde=energia_borde, comp=comp,
+        escala_incerteza_relativa=(float(escala[1]) / float(escala[0]) if escala is not None else None),
         residuo_max_pct=float(getattr(a, "residuo_max_pct", 8.0)),
         advertencias=advertencias,
     )
@@ -809,6 +954,7 @@ def resultados_json(res, a=None, escala=None):
                 "motivo_alerta_T_cruces": r.get("motivo_alerta_T_cruces"),
                 "rms_residuo_px": (float(r.get("rms_residuo", 0.0)) * float(escala[0])
                                    if escala is not None else None),
+                "incerteza_relativa_escala": r.get("escala_incerteza_relativa"),
                 "rms_residuo_pct_amplitud": float(r.get("rms_residuo_pct_amplitud", float("nan"))),
                 "residuo_max_pct": float(r.get("residuo_max_pct", 8.0)),
             },
@@ -831,7 +977,7 @@ def resultados_json(res, a=None, escala=None):
     resorte_kg = float(getattr(a, "masa_resorte", 0.0)) if a is not None else None
     sigma_resorte_kg = float(getattr(a, "sigma_masa_resorte", 0.0)) if a is not None else None
     salida = {
-        "version_formato": 2,
+        "version_formato": 3,
         "descripcion": "Análisis de oscilaciones de un resorte. Incertidumbre en las unidades de cada magnitud.",
         "cantidad_videos_analizados": len(res),
         "cantidad_videos_validos": sum(r.get("estado", "revisar") == "aceptable" for r in res),
@@ -843,11 +989,7 @@ def resultados_json(res, a=None, escala=None):
         "version_python_completa": entorno["version_python_completa"],
         "plataforma": entorno["plataforma"],
         "versiones": entorno["versiones"],
-        "escala": (
-            {"valor": float(escala[0]), "sigma": float(escala[1]), "unidad": "px/m",
-             "origen": getattr(a, "escala_origen", "no informado")}
-            if escala is not None else None
-        ),
+        "escala": json_escala(escala, a),
         "masas": (
             {"colgante_kg": masa_kg, "sigma_colgante_kg": sigma_masa_kg,
              "colgante_g": 1000.0 * masa_kg, "sigma_colgante_g": 1000.0 * sigma_masa_kg,
@@ -925,8 +1067,9 @@ def escribir_informe(res, fallidos, a, escala, k_e, ruta):
          f"- Escala espacial: **{fmt(ufloat(*escala), 'px/m')}** (origen: {origen_escala})",
          f"- Filtro de señal: **{a.ventana} cuadros**",
          f"- Umbral de residuo para Aceptable: **{getattr(a, 'residuo_max_pct', 8.0):.1f} % de la amplitud**",
-         f"- Inicio del ajuste: **{inicio_txt}**",
-         f"- Fin del ajuste: **{fin_txt}**", ""]
+          f"- Inicio del ajuste: **{inicio_txt}**",
+          f"- Fin del ajuste: **{fin_txt}**", ""]
+    L += lineas_calibracion_md(escala, a)
     k_ingresada = getattr(a, "k_dinamica_ingresada", None)
     if k_ingresada:
         k_valor = ufloat(k_ingresada["valor"], k_ingresada["incerteza"])
@@ -1257,10 +1400,22 @@ def main():
                     help="incerteza de la masa del resorte (kg; default 0.0001)")
     ap.add_argument("--residuo-max-pct", type=float, default=8.0,
                     help="umbral de RMS del residuo, en %% de la amplitud, para estado Aceptable (default 8)")
-    ap.add_argument("--px-por-m", type=float, help="escala conocida (px/m)")
+    grupo_escala = ap.add_mutually_exclusive_group(required=True)
+    grupo_escala.add_argument("--px-por-m", type=float, help="escala informada por el usuario (px/m)")
+    grupo_escala.add_argument("--regla-m", type=float,
+                              help="largo real de la regla (m); marcar 2 puntos en el 1er video")
     ap.add_argument("--sigma-px-por-m", type=float,
                     help="incerteza de la escala (px/m); obligatoria junto con --px-por-m")
-    ap.add_argument("--regla-m", type=float, help="largo real de la regla (m); marcar 2 puntos en el 1er video")
+    ap.add_argument("--sigma-regla-m", type=float,
+                    help="incerteza del largo de la regla (m); obligatoria junto con --regla-m")
+    ap.add_argument("--sigma-click-px", type=float, default=1.0,
+                    help="incerteza del marcado de cada clic en la regla (px; default 1)")
+    ap.add_argument("--confirmar-calibracion-advertencias", action="store_true",
+                    help="aceptar explícitamente una calibración con advertencias")
+    ap.add_argument("--escala-referencia-px-por-m", type=float,
+                    help="escala externa de referencia (px/m), usada sólo para comparar")
+    ap.add_argument("--sigma-escala-referencia-px-por-m", type=float,
+                    help="incerteza de la escala externa de referencia (px/m)")
     ap.add_argument("--fps-real", type=float, help="fps verificado con LED o cronómetro")
     ap.add_argument("--video-led", help="video de un LED que parpadea a --f-led Hz (mismo setup que los videos)")
     ap.add_argument("--f-led", type=float, help="frecuencia conocida del LED (Hz)")
@@ -1308,8 +1463,6 @@ def main():
     if not a.videos and not a.trayectoria:
         ap.error("indicá al menos un video o una --trayectoria CSV")
 
-    if a.px_por_m is None and a.regla_m is None:
-        ap.error("dar --px-por-m o --regla-m")
     if not a.videos and a.px_por_m is None:
         ap.error("para reanalizar sólo trayectorias hay que dar --px-por-m "
                  "(no hay video donde marcar la regla)")
@@ -1317,6 +1470,23 @@ def main():
         ap.error("falta --sigma-px-por-m: con --px-por-m hay que indicar la incerteza de la "
                  "escala en px/m (p. ej. --sigma-px-por-m 2); sin ella la incerteza de la "
                  "calibración sería 0 y las incertezas de x, y y k quedarían subestimadas")
+    if a.regla_m is not None and a.sigma_regla_m is None:
+        ap.error("falta --sigma-regla-m: con --regla-m hay que indicar la incerteza de la "
+                 "longitud real; no se usa un valor predeterminado silencioso")
+    if a.px_por_m is not None and a.px_por_m <= 0:
+        ap.error("--px-por-m debe ser finito y mayor que cero")
+    if a.sigma_px_por_m is not None and a.sigma_px_por_m <= 0:
+        ap.error("--sigma-px-por-m debe ser finito y mayor que cero")
+    if a.regla_m is not None and a.regla_m <= 0:
+        ap.error("--regla-m debe ser finito y mayor que cero")
+    if a.sigma_regla_m is not None and a.sigma_regla_m <= 0:
+        ap.error("--sigma-regla-m debe ser finito y mayor que cero")
+    if a.sigma_click_px <= 0:
+        ap.error("--sigma-click-px debe ser finito y mayor que cero")
+    if a.escala_referencia_px_por_m is not None and a.escala_referencia_px_por_m <= 0:
+        ap.error("--escala-referencia-px-por-m debe ser finito y mayor que cero")
+    if a.sigma_escala_referencia_px_por_m is not None and a.sigma_escala_referencia_px_por_m < 0:
+        ap.error("--sigma-escala-referencia-px-por-m no puede ser negativa")
     if a.video_led and a.f_led is None:
         ap.error("--video-led requiere también --f-led HZ")
     if a.f_led is not None and not a.video_led:
@@ -1407,13 +1577,10 @@ def main():
     os.makedirs(a.salidas, exist_ok=True)
 
     # Escala: una vez, para todos los videos (se asume el mismo setup)
-    if a.px_por_m is not None:
-        escala = (a.px_por_m, a.sigma_px_por_m)
-        a.escala_origen = "argumento (--px-por-m)"
-    else:
-        p1, p2 = marcar_dos_puntos(a.videos[0])
-        escala = escala_px_por_m(p1, p2, a.regla_m)
-        a.escala_origen = "regla marcada con clics"
+    try:
+        escala = preparar_escala(a)
+    except (ValueError, RuntimeError) as e:
+        ap.error(str(e))
     a.escala = escala
 
     k_e = None

@@ -103,7 +103,7 @@ def k_estatico(masas_kg, elong_m, g=9.81, sigma_g=0.01, sigma_elongacion=None):
     sigma_k = np.hypot(sigma_k, k / g * sigma_g)
     if sigma_elongacion is not None:
         Sxx = np.sum((e - e.mean()) ** 2)
-        dk_de = ((F - F.mean()) - k * (e - e.mean())) / Sxx     # ∂k/∂e_j (recta con ordenada)
+        dk_de = ((F - F.mean()) - 2 * k * (e - e.mean())) / Sxx
         sig_e = np.broadcast_to(np.asarray(sigma_elongacion, dtype=float), e.shape)
         sigma_k = np.hypot(sigma_k, np.sqrt(np.sum((dk_de * sig_e) ** 2)))
     return ufloat(k, sigma_k)
@@ -147,7 +147,7 @@ def chequeo_periodo(k_est, m, m_r, T_med):
     print(f"  Conclusión: el T medido es compatible con {conclusion}.")
 
 
-def energias(x_f, v_f, k, m_ef, C, corr_v=None):
+def energias(x_f, v_f, k, m_ef, C, corr_v=None, corr_escala=None):
     """Ec = ½ m_ef v², Ep = ½ k (x-C)². x medido desde el equilibrio C.
 
     k, m_ef y C pueden ser ufloat: la incerteza se propaga a Ec, Ep y Et, que quedan
@@ -155,7 +155,14 @@ def energias(x_f, v_f, k, m_ef, C, corr_v=None):
     corr_v: ufloat(1, σ_fps/fps), si se conoce la incerteza del fps. v = Δx/Δt ∝ fps,
     así que v se escala por corr_v y Ec arranca con ese factor (correlacionado con el
     mismo corr que ya llevan ω y γ, y por ende k: Ep no se duplica). None = sin σ_fps.
+    corr_escala: ufloat(1, σ_s/s), sistemática común de la calibración espacial. x y v
+    se escalan con el mismo objeto, por lo que Ec, Ep y Et quedan correlacionados sin
+    introducir una dependencia artificial de k respecto de la escala.
     """
+    if corr_escala is not None:
+        x_f = x_f * corr_escala
+        v_f = v_f * corr_escala
+        C = C * corr_escala
     if corr_v is not None:
         v_f = v_f * corr_v
     Ec = 0.5 * m_ef * v_f**2

@@ -46,10 +46,16 @@ claves_anteriores = {
 for clave, valor_inicial in {
     "mostrar_calibracion_chat": False,
     "informe_analisis_abierto": False,
-    "longitud_regla_chat_m": 0.300,
-    "sigma_longitud_regla_chat_m": 0.0005,
+    "longitud_regla_chat_m": None,
+    "sigma_longitud_regla_chat_m": None,
     "longitud_confirmada_chat": False,
     "firma_regla_confirmada_chat": None,
+    "sigma_click_calibracion_chat": 1.0,
+    "usar_referencia_calibracion_chat": False,
+    "escala_referencia_chat_texto": "",
+    "sigma_escala_referencia_chat_texto": "",
+    "confirmar_calibracion_advertencias_chat": False,
+    "firma_calibracion_confirmada_chat": None,
     "masa_chat_analisis_g": 64.55,
     "sigma_masa_chat_analisis_g": 0.014,
     "masa_resorte_chat_analisis_g": 9.73,
@@ -70,6 +76,16 @@ for clave, valor_inicial in {
         if clave_anterior
         else valor_inicial,
     )
+
+
+def _float_opcional(valor):
+    if valor is None or valor == "":
+        return None
+    try:
+        return float(str(valor).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
 
 def _agregar_mensaje_chat(rol, contenido, **metadatos):
     mensaje = {"role": rol, "content": contenido}
@@ -179,13 +195,21 @@ def _limpiar_estado_videos_chat(videos_anteriores=()):
         "masa_origen_chat", "k_dinamica_ingresada_chat", "masa_inferida_chat_g",
         "masa_resorte_aproximada_chat", "firma_masas_chat",
         "firma_regla_confirmada_chat", "firma_masa_inferida_chat",
+        "confirmar_calibracion_advertencias_chat", "firma_calibracion_confirmada_chat",
+        "usar_referencia_calibracion_chat",
+        "escala_referencia_chat_texto", "sigma_escala_referencia_chat_texto",
         "mostrar_calibracion_chat",
         "informe_analisis_abierto",
         "selector_zoom",
     ):
         st.session_state.pop(clave, None)
-    st.session_state["longitud_regla_chat_m"] = 0.300
-    st.session_state["sigma_longitud_regla_chat_m"] = 0.0005
+    st.session_state["longitud_regla_chat_m"] = None
+    st.session_state["sigma_longitud_regla_chat_m"] = None
+    st.session_state["sigma_click_calibracion_chat"] = 1.0
+    st.session_state["usar_referencia_calibracion_chat"] = False
+    st.session_state["escala_referencia_chat_texto"] = ""
+    st.session_state["sigma_escala_referencia_chat_texto"] = ""
+    st.session_state["confirmar_calibracion_advertencias_chat"] = False
     st.session_state["masa_chat_analisis_g"] = 64.55
     st.session_state["sigma_masa_chat_analisis_g"] = 0.014
     st.session_state["masa_resorte_chat_analisis_g"] = 9.73
@@ -631,8 +655,8 @@ def _analisis_vigente_chat(videos_actuales):
         float(st.session_state.get("masa_resorte_chat_analisis_g", 9.73)) / 1000.0,
         float(st.session_state.get("sigma_masa_resorte_chat_analisis_g", 0.010)) / 1000.0,
         puntos_regla,
-        float(st.session_state.get("longitud_regla_chat_m", 0.300)),
-        float(st.session_state.get("sigma_longitud_regla_chat_m", 0.0005)),
+        _float_opcional(st.session_state.get("longitud_regla_chat_m")),
+        _float_opcional(st.session_state.get("sigma_longitud_regla_chat_m")),
         int(st.session_state.get("ventana_analisis", 11)),
         st.session_state.get("eje_analisis", "auto"),
         st.session_state.get("masas_estaticas_texto", ""),
@@ -961,11 +985,17 @@ def responder_chat_inicial(mensaje):
         if medida_longitud is None:
             return "No pude leer la longitud. Indicá la distancia en m o cm; podés agregar su incertidumbre, por ejemplo: 30 ± 0,1 cm."
         longitud_m, sigma_longitud_m = medida_longitud
-        if longitud_m <= 0 or (sigma_longitud_m is not None and sigma_longitud_m < 0):
-            return "La longitud debe ser positiva y su incertidumbre no puede ser negativa."
+        if longitud_m <= 0:
+            return "La longitud de la regla debe ser positiva."
+        if sigma_longitud_m is None:
+            return (
+                "Necesito también la incerteza de esa longitud para calibrar sin suponer un valor: "
+                "por ejemplo **30 ± 0,1 cm** o **0,300 ± 0,001 m**."
+            )
+        if sigma_longitud_m <= 0:
+            return "La incerteza de la longitud debe ser positiva."
         st.session_state["longitud_regla_chat_m"] = longitud_m
-        if sigma_longitud_m is not None:
-            st.session_state["sigma_longitud_regla_chat_m"] = sigma_longitud_m
+        st.session_state["sigma_longitud_regla_chat_m"] = sigma_longitud_m
         st.session_state["longitud_confirmada_chat"] = True
         st.session_state["firma_regla_confirmada_chat"] = (
             firma_regla if firma_regla and len(firma_regla[1]) == 2 else None
@@ -1102,7 +1132,7 @@ def responder_chat_inicial(mensaje):
         return (
             explicacion
             + "\n\n**Me falta la longitud real de la regla.** ¿Cuánto mide entre las marcas? "
-            "Ej.: **30 cm**."
+            "Indicá también su incerteza, p. ej. **30 ± 0,1 cm**."
         )
 
     if not st.session_state.get("masas_confirmadas_chat"):
@@ -1906,8 +1936,8 @@ def mostrar_panel_analisis():
     sigma_masa_g = st.session_state["sigma_masa_chat_analisis_g"]
     masa_resorte_g = st.session_state["masa_resorte_chat_analisis_g"]
     sigma_masa_resorte_g = st.session_state["sigma_masa_resorte_chat_analisis_g"]
-    regla_m = st.session_state["longitud_regla_chat_m"]
-    sigma_regla_m = st.session_state["sigma_longitud_regla_chat_m"]
+    regla_m = _float_opcional(st.session_state.get("longitud_regla_chat_m"))
+    sigma_regla_m = _float_opcional(st.session_state.get("sigma_longitud_regla_chat_m"))
     masa = masa_g / 1000.0
     sigma_masa = sigma_masa_g / 1000.0
     masa_resorte = masa_resorte_g / 1000.0
@@ -1920,9 +1950,12 @@ def mostrar_panel_analisis():
                 f"resorte {masa_resorte_g:.3f} ± {sigma_masa_resorte_g:.3f} g"
             )
         if st.session_state["longitud_confirmada_chat"]:
-            datos_cargados.append(
-                f"longitud {regla_m:g} ± {sigma_regla_m:g} m"
+            longitud_txt = (
+                f"{regla_m:g} ± {sigma_regla_m:g} m"
+                if regla_m is not None and sigma_regla_m is not None
+                else "pendiente de completar"
             )
+            datos_cargados.append(f"longitud {longitud_txt}")
         st.caption("Datos ingresados por el chat: " + "; ".join(datos_cargados) + ".")
     else:
         st.caption(
@@ -1937,6 +1970,111 @@ def mostrar_panel_analisis():
     )
     if videos and frame_size and puntos is None:
         st.info("Marcá los dos extremos de la regla en el cuadro de referencia.")
+
+    sigma_click = st.number_input(
+        "Incerteza del marcado de cada extremo (px)",
+        min_value=0.1, max_value=20.0, value=1.0, step=0.1,
+        key="sigma_click_calibracion_chat",
+    )
+    usa_referencia = st.checkbox(
+        "Comparar con una escala externa (opcional; no se usa para calcular)",
+        key="usar_referencia_calibracion_chat",
+    )
+    escala_ref = None
+    sigma_ref = None
+    if usa_referencia:
+        col_ref, col_sigma_ref = st.columns(2)
+        with col_ref:
+            escala_ref = _float_opcional(st.text_input(
+                "Escala externa (px/m)", key="escala_referencia_chat_texto",
+                placeholder="Valor en px/m",
+            ))
+        with col_sigma_ref:
+            sigma_ref = _float_opcional(st.text_input(
+                "Incerteza (px/m)", key="sigma_escala_referencia_chat_texto",
+                placeholder="Ej.: 5",
+            ))
+        if escala_ref is None or escala_ref <= 0 or sigma_ref is None or sigma_ref < 0:
+            st.warning("La referencia externa debe tener valor positivo e incerteza no negativa; "
+                       "si está incompleta se ignora.")
+            escala_ref = sigma_ref = None
+    firma_calibracion_actual = json.dumps(
+        {
+            "video": videos[0].file_id if videos else None,
+            "puntos": puntos,
+            "longitud_m": regla_m,
+            "sigma_longitud_m": sigma_regla_m,
+            "sigma_click_px": sigma_click,
+            "referencia": [escala_ref, sigma_ref] if usa_referencia else None,
+        },
+        sort_keys=True,
+        default=str,
+    )
+    if st.session_state.get("firma_calibracion_confirmada_chat") != firma_calibracion_actual:
+        st.session_state["confirmar_calibracion_advertencias_chat"] = False
+    confirma_adv = st.checkbox(
+        "Confirmo explícitamente la calibración pese a sus advertencias",
+        key="confirmar_calibracion_advertencias_chat",
+    )
+    if confirma_adv:
+        st.session_state["firma_calibracion_confirmada_chat"] = firma_calibracion_actual
+    else:
+        st.session_state["firma_calibracion_confirmada_chat"] = None
+
+    escala_vista = None
+    vista_validacion = None
+    vista_error = None
+    if puntos and regla_m and sigma_regla_m and sigma_click > 0:
+        try:
+            escala_vista = escala_px_por_m(
+                puntos[0], puntos[1], regla_m, sigma_largo_m=sigma_regla_m,
+                sigma_punto_px=sigma_click,
+                ancho_px=frame_size[0] if frame_size else None,
+                alto_px=frame_size[1] if frame_size else None,
+                confirmar_advertencias=confirma_adv,
+                escala_referencia=escala_ref, sigma_referencia=sigma_ref,
+            )
+            vista_validacion = escala_vista.validacion
+        except ValueError as exc:
+            vista_error = str(exc)
+    with st.expander("Revisar calibración espacial", expanded=bool(puntos and regla_m)):
+        st.caption(
+            "Revisá estas marcas y datos antes de confirmar. La escala se calcula desde tus "
+            "datos; no hay un valor predeterminado ni se ajusta para coincidir con otra corrida."
+        )
+        if not puntos:
+            st.info("Marcá los dos extremos de la regla para ver la revisión.")
+        elif regla_m is None or sigma_regla_m is None:
+            st.info("Indicá por chat la longitud de la regla y su incerteza para ver la revisión.")
+        elif vista_error:
+            st.error(vista_error)
+        elif escala_vista is not None:
+            st.write(
+                f"p1 = {tuple(puntos[0])} px · p2 = {tuple(puntos[1])} px · "
+                f"d = {vista_validacion['distancia_px']:.1f} px · "
+                f"ℓ = {regla_m:g} ± {sigma_regla_m:g} m · "
+                f"σ clic = {sigma_click:g} px"
+            )
+            st.write(f"**s = {ufloat(escala_vista[0], escala_vista[1])} px/m**")
+            st.write(
+                f"Estado: **{vista_validacion['estado']}** · "
+                f"incerteza relativa: {100 * vista_validacion['incerteza_relativa']:.2f} %"
+            )
+            for aviso in vista_validacion["advertencias"]:
+                st.warning(aviso)
+            if vista_validacion["bloquea"]:
+                st.error("No se puede analizar: " + vista_validacion["motivo_bloqueo"])
+            elif vista_validacion["advertencias"]:
+                st.success("Calibración aceptada con tu confirmación explícita.")
+            else:
+                st.success("Calibración consistente con los criterios de revisión.")
+            if escala_vista.metadatos.get("escala_referencia"):
+                comparacion = escala_vista.metadatos["escala_referencia"]
+                st.caption(
+                    f"Referencia externa: {comparacion['referencia_px_por_m']:.6g} ± "
+                    f"{comparacion['sigma_referencia_px_por_m']:.6g} px/m "
+                    f"({comparacion['diferencia_relativa_pct']:+.2f} %). Sólo informativa."
+                )
     ventana = st.session_state.get("ventana_analisis", 11)
     eje = st.session_state.get("eje_analisis", "auto")
     masas_texto = st.session_state.get("masas_estaticas_texto", "") or ""
@@ -1958,6 +2096,10 @@ def mostrar_panel_analisis():
         puntos,
         regla_m,
         sigma_regla_m,
+        sigma_click,
+        escala_ref,
+        sigma_ref,
+        confirma_adv,
         ventana,
         eje,
         masas_texto,
@@ -2063,12 +2205,21 @@ def mostrar_panel_analisis():
             try:
                 if puntos[0] == puntos[1]:
                     raise ValueError("Los dos extremos de la regla deben ser puntos distintos.")
+                if regla_m is None or sigma_regla_m is None:
+                    raise ValueError(
+                        "Falta la longitud de la regla o su incerteza; indicá por chat, "
+                        "por ejemplo, 30 ± 0,1 cm."
+                    )
                 escala = escala_px_por_m(
                     puntos[0], puntos[1], regla_m,
                     sigma_largo_m=sigma_regla_m,
+                    sigma_punto_px=sigma_click,
+                    ancho_px=frame_size[0], alto_px=frame_size[1],
+                    confirmar_advertencias=confirma_adv,
+                    escala_referencia=escala_ref, sigma_referencia=sigma_ref,
                 )
-                if escala[0] <= 0:
-                    raise ValueError("La escala debe ser mayor que cero.")
+                if escala.bloquea:
+                    raise ValueError("Calibración bloqueada: " + escala.validacion["motivo_bloqueo"])
 
                 masas_estaticas = leer_lista(masas_texto, "Masas estáticas")
                 elongaciones = leer_lista(elongaciones_texto, "Elongaciones")
@@ -2115,7 +2266,7 @@ def mostrar_panel_analisis():
                     fps_led_aviso=None,
                     residuo_max_pct=8.0,
                     escala=escala,
-                    escala_origen="regla marcada con clics",
+                    escala_origen=escala.metadatos.get("origen", "regla marcada con clics"),
                 )
                 args.masa_u, args.masa_resorte_u, args.corr_fps = variables_comunes(args)
                 for aviso in advertencias_comunes(args):

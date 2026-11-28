@@ -1,10 +1,66 @@
-import cv2, csv
+import cv2, csv, math
 import numpy as np
 from scipy.signal import find_peaks
 
 
+MIN_DISTANCIA_CLIC_PX = 20.0
+ADVERTENCIA_DISTANCIA_CLIC_PX = 80.0
+ADVERTENCIA_INCERTEZA_RELATIVA = 0.05
+LIMITE_INCERTEZA_RELATIVA = 20.0
+ADVERTENCIA_SIGMA_LARGO_RELATIVA = 0.01
+ADVERTENCIA_SIGMA_CLICK_PX = 2.0
+MIN_DIMENSION_CUADRO_M = 0.02
+MAX_DIMENSION_CUADRO_M = 20.0
+
+
+def _es_finito(valor):
+    try:
+        return math.isfinite(float(valor))
+    except (TypeError, ValueError):
+        return False
+
+
+def _punto_valido(punto):
+    if not isinstance(punto, (list, tuple)) or len(punto) < 2:
+        return False
+    return _es_finito(punto[0]) and _es_finito(punto[1])
+
+
+class EscalaCalibracion(tuple):
+    """Escala (px/m, σ) con metadatos experimentales y estado de validación."""
+
+    def __new__(cls, valor, sigma, metadatos=None):
+        objeto = tuple.__new__(cls, (float(valor), float(sigma)))
+        objeto.metadatos = dict(metadatos or {})
+        return objeto
+
+    @property
+    def valor(self):
+        return self[0]
+
+    @property
+    def sigma(self):
+        return self[1]
+
+    @property
+    def validacion(self):
+        return dict(self.metadatos.get("validacion") or {})
+
+    @property
+    def advertencias(self):
+        return list(self.validacion.get("advertencias") or [])
+
+    @property
+    def errores(self):
+        return list(self.validacion.get("errores") or [])
+
+    @property
+    def bloquea(self):
+        return bool(self.validacion.get("bloquea", False))
+
+
 def marcar_dos_puntos(video):
-    """Abre el primer cuadro; click en los dos extremos de la regla. Devuelve [(x1,y1),(x2,y2)]."""
+    """Abre el primer cuadro; clic en los dos extremos de la regla. Devuelve [(x1,y1),(x2,y2)]."""
     cap = cv2.VideoCapture(video)
     ok, frame = cap.read()
     cap.release()
@@ -27,22 +83,255 @@ def marcar_dos_puntos(video):
     return puntos
 
 
-def escala_px_por_m(p1, p2, largo_m, sigma_punto_px=1.0, sigma_largo_m=0.0005):
-    """px/m y su incerteza a partir de dos puntos sobre una regla de largo conocido."""
-    d = float(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))
-    sigma_d = np.sqrt(2) * sigma_punto_px          # dos extremos, error de click en cada uno
-    s = d / largo_m
-    sigma_s = s * np.sqrt((sigma_d / d) ** 2 + (sigma_largo_m / largo_m) ** 2)
-    return s, sigma_s
+def dimensiones_video(ruta):
+    """Devuelve (ancho_px, alto_px) del primer cuadro, o None si no se puede leer."""
+    cap = cv2.VideoCapture(str(ruta))
+    ok, cuadro = cap.read()
+    cap.release()
+    if not ok or cuadro is None:
+        return None
+    alto, ancho = cuadro.shape[:2]
+    return float(ancho), float(alto)
+
+
+def comparar_escala_referencia(valor, sigma, referencia, sigma_referencia=None):
+    """Comparación informativa contra una calibración externa; nunca la reemplaza."""
+    if not _es_finito(valor) or not _es_finito(referencia) or float(referencia) <= 0:
+        return None
+    valor, referencia = float(valor), float(referencia)
+    sigma = float(sigma) if _es_finito(sigma) else 0.0
+    sigma_ref = float(sigma_referencia) if _es_finito(sigma_referencia) else 0.0
+    diferencia = valor - referencia
+    desviacion = math.hypot(sigma, sigma_ref)
+    return {
+        "referencia_px_por_m": referencia,
+        "sigma_referencia_px_por_m": sigma_ref,
+        "diferencia_px_por_m": diferencia,
+        "diferencia_relativa": diferencia / referencia,
+        "diferencia_relativa_pct": 100.0 * diferencia / referencia,
+        "z": abs(diferencia) / desviacion if desviacion > 0 else None,
+        "observacion": (
+            "Referencia experimental externa. Se informa sólo para comparar; "
+            "no se usa para generar ni corregir resultados."
+        ),
+    }
+
+
+def validar_calibracion(p1=None, p2=None, largo_m=None, sigma_largo_m=None,
+                        sigma_punto_px=None, valor=None, sigma=None,
+                        ancho_px=None, alto_px=None, confirmar_advertencias=False):
+    """Aplica criterios de calidad a la calibración, sin imponer un valor de escala."""
+    errores = []
+    advertencias = []
+    distancia_px = None
+    sigma_distancia_px = None
+    sigma_relativa = None
+    dimension_cuadro_m = None
+
+    if not _es_finito(valor) or float(valor) <= 0:
+        errores.append("la escala calculada debe ser finita y mayor que cero")
+    else:
+        valor = float(valor)
+
+    if not _es_finito(sigma) or float(sigma) <= 0:
+        errores.append("falta una incerteza positiva de la escala")
+    else:
+        sigma = float(sigma)
+
+    if _es_finito(valor) and _es_finito(sigma) and valor > 0:
+        sigma_relativa = sigma / valor
+
+    if p1 is not None or p2 is not None:
+        if not _punto_valido(p1) or not _punto_valido(p2):
+            errores.append("las coordenadas de los dos clics deben ser finitas")
+        else:
+            p1 = (float(p1[0]), float(p1[1]))
+            p2 = (float(p2[0]), float(p2[1]))
+            distancia_px = float(math.hypot(p2[0] - p1[0], p2[1] - p1[1]))
+            if distancia_px <= 0:
+                errores.append("los dos clics son el mismo punto")
+            elif distancia_px < MIN_DISTANCIA_CLIC_PX:
+                errores.append(
+                    f"los clics están a {distancia_px:.1f} px; el mínimo para calibrar es "
+                    f"{MIN_DISTANCIA_CLIC_PX:.0f} px"
+                )
+            elif distancia_px < ADVERTENCIA_DISTANCIA_CLIC_PX:
+                advertencias.append(
+                    f"los clics están a {distancia_px:.1f} px; conviene usar una regla que "
+                    f"ocupe al menos {ADVERTENCIA_DISTANCIA_CLIC_PX:.0f} px"
+                )
+
+        if not _es_finito(sigma_punto_px) or float(sigma_punto_px) <= 0:
+            errores.append("falta una incerteza positiva del marcado de puntos (px)")
+        else:
+            sigma_punto_px = float(sigma_punto_px)
+            if sigma_punto_px > ADVERTENCIA_SIGMA_CLICK_PX:
+                advertencias.append(
+                    f"la incerteza del marcado ({sigma_punto_px:g} px) es grande"
+                )
+            if distancia_px and distancia_px > 0:
+                sigma_distancia_px = math.sqrt(2) * sigma_punto_px
+
+        if not _es_finito(largo_m) or float(largo_m) <= 0:
+            errores.append("la longitud real de la regla debe ser finita y mayor que cero")
+        else:
+            largo_m = float(largo_m)
+            if not _es_finito(sigma_largo_m) or float(sigma_largo_m) <= 0:
+                errores.append("falta una incerteza positiva de la longitud real")
+            else:
+                sigma_largo_m = float(sigma_largo_m)
+                if sigma_largo_m / largo_m > ADVERTENCIA_SIGMA_LARGO_RELATIVA:
+                    advertencias.append(
+                        "la incerteza relativa de la longitud supera el "
+                        f"{100 * ADVERTENCIA_SIGMA_LARGO_RELATIVA:g} %"
+                    )
+
+    if sigma_relativa is not None:
+        if sigma_relativa > LIMITE_INCERTEZA_RELATIVA / 100.0:
+            errores.append(
+                "la incerteza relativa de la escala supera el "
+                f"{LIMITE_INCERTEZA_RELATIVA:g} %; no se puede justificar la calibración"
+            )
+        elif sigma_relativa > ADVERTENCIA_INCERTEZA_RELATIVA:
+            advertencias.append(
+                f"la incerteza relativa de la escala es {100 * sigma_relativa:.2f} %, "
+                f"por encima del {100 * ADVERTENCIA_INCERTEZA_RELATIVA:g} % recomendado"
+            )
+
+    if _es_finito(ancho_px) and _es_finito(alto_px) and _es_finito(valor) and valor > 0:
+        ancho_m = float(ancho_px) / valor
+        alto_m = float(alto_px) / valor
+        dimension_cuadro_m = {"ancho_m": ancho_m, "alto_m": alto_m}
+        if not (MIN_DIMENSION_CUADRO_M <= ancho_m <= MAX_DIMENSION_CUADRO_M
+                and MIN_DIMENSION_CUADRO_M <= alto_m <= MAX_DIMENSION_CUADRO_M):
+            advertencias.append(
+                "la escala implica un cuadro de "
+                f"{ancho_m:.3g} × {alto_m:.3g} m; revisá las marcas y la longitud ingresada"
+            )
+
+    if errores:
+        estado = "invalida"
+        bloquea = True
+    elif advertencias and not confirmar_advertencias:
+        estado = "requiere_confirmacion"
+        bloquea = True
+    elif advertencias:
+        estado = "confirmada_con_advertencias"
+        bloquea = False
+    else:
+        estado = "valida"
+        bloquea = False
+
+    motivo_bloqueo = ""
+    if bloquea:
+        if errores:
+            motivo_bloqueo = errores[0]
+        elif advertencias:
+            motivo_bloqueo = "hay advertencias de calibración sin confirmar"
+
+    return {
+        "estado": estado,
+        "valida": estado in ("valida", "confirmada_con_advertencias"),
+        "bloquea": bloquea,
+        "errores": errores,
+        "advertencias": advertencias,
+        "confirmacion_requerida": bool(advertencias and not errores and not confirmar_advertencias),
+        "confirmada": bool(confirmar_advertencias),
+        "motivo_bloqueo": motivo_bloqueo,
+        "distancia_px": distancia_px,
+        "sigma_distancia_px": sigma_distancia_px,
+        "incerteza_relativa": sigma_relativa,
+        "dimension_cuadro_m": dimension_cuadro_m,
+    }
+
+
+def escala_px_por_m(p1, p2, largo_m, sigma_largo_m=None, sigma_punto_px=1.0,
+                    ancho_px=None, alto_px=None, confirmar_advertencias=False,
+                    origen="regla marcada con clics", escala_referencia=None,
+                    sigma_referencia=None):
+    """Calcula s = distancia_px / longitud_m con trazabilidad y validación."""
+    distancia_px = float("nan")
+    sigma_distancia_px = float("nan")
+    longitud = float(largo_m) if _es_finito(largo_m) else float("nan")
+    sigma_longitud = float(sigma_largo_m) if _es_finito(sigma_largo_m) else float("nan")
+    if _punto_valido(p1) and _punto_valido(p2):
+        p1 = (float(p1[0]), float(p1[1]))
+        p2 = (float(p2[0]), float(p2[1]))
+        distancia_px = float(math.hypot(p2[0] - p1[0], p2[1] - p1[1]))
+    if _es_finito(sigma_punto_px) and float(sigma_punto_px) > 0:
+        sigma_distancia_px = math.sqrt(2) * float(sigma_punto_px)
+
+    valor = (distancia_px / longitud
+             if _es_finito(distancia_px) and _es_finito(longitud) and longitud > 0
+             else float("nan"))
+    sigma = (valor * math.hypot(sigma_distancia_px / distancia_px, sigma_longitud / longitud)
+             if _es_finito(valor) and _es_finito(distancia_px) and distancia_px > 0
+             and _es_finito(sigma_distancia_px) and _es_finito(sigma_longitud)
+             else float("nan"))
+
+    validacion = validar_calibracion(
+        p1=p1, p2=p2, largo_m=largo_m, sigma_largo_m=sigma_largo_m,
+        sigma_punto_px=sigma_punto_px, valor=valor, sigma=sigma,
+        ancho_px=ancho_px, alto_px=alto_px,
+        confirmar_advertencias=confirmar_advertencias,
+    )
+    if validacion["errores"]:
+        raise ValueError("; ".join(validacion["errores"]))
+
+    metadatos = {
+        "metodo": "dos clics sobre una regla",
+        "origen": origen,
+        "formula": "s = distancia_px / longitud_m",
+        "p1": [float(p1[0]), float(p1[1])] if _punto_valido(p1) else None,
+        "p2": [float(p2[0]), float(p2[1])] if _punto_valido(p2) else None,
+        "distancia_px": distancia_px if _es_finito(distancia_px) else None,
+        "longitud_m": float(largo_m) if _es_finito(largo_m) else None,
+        "sigma_longitud_m": float(sigma_largo_m) if _es_finito(sigma_largo_m) else None,
+        "sigma_punto_px": float(sigma_punto_px) if _es_finito(sigma_punto_px) else None,
+        "sigma_distancia_px": sigma_distancia_px if _es_finito(sigma_distancia_px) else None,
+        "escala_referencia": comparar_escala_referencia(
+            valor, sigma, escala_referencia, sigma_referencia
+        ) if escala_referencia is not None else None,
+        "validacion": validacion,
+        "dato_del_usuario": True,
+        "valor_predeterminado_usado": False,
+    }
+    return EscalaCalibracion(valor, sigma, metadatos)
+
+
+def escala_desde_valor(valor, sigma, origen="--px-por-m", ancho_px=None,
+                       alto_px=None, confirmar_advertencias=False,
+                       escala_referencia=None, sigma_referencia=None):
+    """Registra una escala informada por el usuario sin reemplazarla por otra."""
+    validacion = validar_calibracion(
+        valor=valor, sigma=sigma, ancho_px=ancho_px, alto_px=alto_px,
+        confirmar_advertencias=confirmar_advertencias,
+    )
+    if validacion["errores"]:
+        raise ValueError("; ".join(validacion["errores"]))
+    metadatos = {
+        "metodo": "escala informada por el usuario",
+        "origen": origen,
+        "formula": "s informada directamente en px/m",
+        "p1": None,
+        "p2": None,
+        "distancia_px": None,
+        "longitud_m": None,
+        "sigma_longitud_m": None,
+        "sigma_punto_px": None,
+        "sigma_distancia_px": None,
+        "escala_referencia": comparar_escala_referencia(
+            valor, sigma, escala_referencia, sigma_referencia
+        ) if escala_referencia is not None else None,
+        "validacion": validacion,
+        "dato_del_usuario": True,
+        "valor_predeterminado_usado": False,
+    }
+    return EscalaCalibracion(valor, sigma, metadatos)
 
 
 def fps_real_con_led(video, roi=None, f_led_hz=None):
-    """fps real filmando un LED que parpadea a f_led_hz. Devuelve (fps, incerteza).
-
-    roi=(x, y, w, h) acota la región del LED; roi=None usa el brillo medio de todo
-    el cuadro. La incerteza combina la dispersión de los periodos medidos y el piso
-    de cuantización de los periodos enteros en cuadros (1/√12 cuadro por periodo).
-    """
+    """fps real filmando un LED que parpadea a f_led_hz. Devuelve (fps, incerteza)."""
     if not f_led_hz:
         raise RuntimeError("falta la frecuencia del LED (f_led_hz)")
     cap = cv2.VideoCapture(video)
@@ -58,31 +347,29 @@ def fps_real_con_led(video, roi=None, f_led_hz=None):
     picos, _ = find_peaks(b, distance=2, prominence=0.3 * (b.max() - b.min()))
     if len(picos) < 4:
         raise RuntimeError("Muy pocos picos detectados: revisar ROI o frecuencia del LED")
-    periodos = np.diff(picos)                      # cuadros entre parpadeos
+    periodos = np.diff(picos)
     n = len(periodos)
-    if periodos.std(ddof=1) > 1.0:                 # un LED da periodos iguales salvo el cuantizado
+    if periodos.std(ddof=1) > 1.0:
         raise RuntimeError(
             f"los {n} periodos entre parpadeos no son constantes (desvío {periodos.std(ddof=1):.2f} "
             f"cuadros): el video no parece un LED parpadeando a {f_led_hz} Hz")
     fps = f_led_hz * periodos.mean()
     sigma_disp = f_led_hz * periodos.std(ddof=1) / np.sqrt(n)
-    sigma_cuant = f_led_hz / np.sqrt(12 * n)       # periodos enteros: ±1/√12 cuadro
+    sigma_cuant = f_led_hz / np.sqrt(12 * n)
     sigma = float(np.hypot(sigma_disp, sigma_cuant))
     return fps, sigma
 
 
-def a_metros(csv_entrada, csv_salida, px_por_m, sigma_px_por_m, x0_px=None, y0_px=None, fps_real=None):
-    """Convierte la tabla (t, x, y, sx, sy) de px a m, con incerteza propagada.
-    Origen: x0/y0 (equilibrio); si no se da, la media de la señal.
-    Si se da fps_real, reescala t = t_declarado * fps_declarado / fps_real."""
+def a_metros(csv_entrada, csv_salida, px_por_m, sigma_px_por_m=None,
+             x0_px=None, y0_px=None, fps_real=None):
+    """Convierte px a m; σ de escala se propaga después como sistemática común."""
     d = np.genfromtxt(csv_entrada, delimiter=",", names=True)
     t, x, y, sx, sy = d["t_s"], d["x_px"], d["y_px"], d["sx_px"], d["sy_px"]
     x0 = np.nanmean(x) if x0_px is None else x0_px
     y0 = np.nanmean(y) if y0_px is None else y0_px
-    s, ss = px_por_m, sigma_px_por_m
-    xm, ym = (x - x0) / s, -(y - y0) / s           # y hacia arriba
-    sxm = np.sqrt((sx / s) ** 2 + ((x - x0) * ss / s ** 2) ** 2)
-    sym = np.sqrt((sy / s) ** 2 + ((y - y0) * ss / s ** 2) ** 2)
+    s = float(px_por_m)
+    xm, ym = (x - x0) / s, -(y - y0) / s
+    sxm, sym = sx / s, sy / s
     if fps_real is not None:
         cap = cv2.VideoCapture(csv_entrada.replace(".csv", ".mp4"))
         fps_decl = cap.get(cv2.CAP_PROP_FPS)
@@ -96,6 +383,5 @@ def a_metros(csv_entrada, csv_salida, px_por_m, sigma_px_por_m, x0_px=None, y0_p
 
 
 if __name__ == "__main__":
-    # Video sintético: px/m conocido = 2000 (sin regla en la imagen)
-    t, x, y, sx, sy = a_metros("tabla.csv", "tabla_m.csv", px_por_m=2000, sigma_px_por_m=2)
+    t, x, y, sx, sy = a_metros("tabla.csv", "tabla_m.csv", px_por_m=2000)
     print(f"Amplitud ≈ {np.nanmax(np.abs(x)):.4f} m (real: 0.0500 m)")
