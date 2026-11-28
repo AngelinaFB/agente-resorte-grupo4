@@ -16,6 +16,127 @@ import main  # noqa: E402
 from ajuste import cantidades, energias, k_estatico  # noqa: E402
 
 
+class TrazabilidadEntradaTests(unittest.TestCase):
+    def test_masa_efectiva_suma_una_sola_vez_la_fraccion_del_resorte(self):
+        args = SimpleNamespace(
+            masa=0.07524, sigma_masa=0.00001,
+            masa_resorte=0.00506, sigma_masa_resorte=0.00001,
+        )
+        datos = main.json_masa_efectiva(args)
+        self.assertAlmostEqual(datos["total_kg"], 0.07524 + 0.00506 / 3.0)
+        self.assertAlmostEqual(datos["sigma_total_kg"], np.hypot(0.00001, 0.00001 / 3.0))
+        self.assertEqual(datos["formula"], "m_ef = m + m_r/3")
+
+    def test_fps_declarados_no_se_vuelven_verificados_al_confirmarlos(self):
+        args = SimpleNamespace(
+            masa=0.1, sigma_masa=0.001, masa_resorte=0.01, sigma_masa_resorte=0.001,
+            fps_led=None, fps_sigma=0.0, fps_estado="declarado_no_verificado",
+            fps_declarados=[{"video": "R2 P3 - 10 oscil.mp4", "fps": 120.0}],
+            fps_declarados_confirmados=True, fps_referencia_temporal=None,
+        )
+        texto = "\n".join(main.lineas_fps_md(args, []))
+        self.assertIn("declarado_no_verificado", texto)
+        self.assertIn("120.000 fps", texto)
+        self.assertIn("no son una medición experimental verificada", texto)
+        _, _, corr = main.variables_comunes(args)
+        self.assertIsNone(corr)
+
+    def test_fps_verificados_con_referencia_se_reportan(self):
+        args = SimpleNamespace(
+            fps_led=119.5, fps_sigma=0.2, f_led="LED 60 Hz",
+            fps_estado="verificado", fps_declarados=[],
+            fps_declarados_confirmados=True, fps_referencia_temporal="LED 60 Hz",
+        )
+        texto = "\n".join(main.lineas_fps_md(args, []))
+        self.assertIn("verificado", texto)
+        self.assertIn("119.500 ± 0.200 fps", texto)
+        self.assertIn("LED 60 Hz", texto)
+        self.assertNotIn("no son una medición experimental verificada", texto)
+
+    def test_entrada_usuario_json_y_markdown_conservan_la_sesion(self):
+        escala = calibracion.escala_px_por_m(
+            (100, 200), (900, 200), 0.3, sigma_largo_m=0.001,
+            sigma_punto_px=1.0, ancho_px=1920, alto_px=1080,
+        )
+        args = SimpleNamespace(
+            masa=0.07524, sigma_masa=0.00001,
+            masa_resorte=0.00506, sigma_masa_resorte=0.00001,
+            video_metadatos=[{"video": "R2 P3 - 10 oscil.mp4", "fps_declarado": 120.0}],
+            puntos_regla=[[100, 200], [900, 200]],
+            regla_m=0.3, longitud_unidad="cm", sigma_regla_m=0.001,
+            sigma_click_px=1.0, escala_origen="regla marcada con clics",
+            fps_declarados=[{"video": "R2 P3 - 10 oscil.mp4", "fps": 120.0}],
+            fps_estado="declarado_no_verificado", fps_led=None, fps_sigma=0.0,
+            fps_referencia_temporal=None, fps_declarados_confirmados=True,
+            masas_estaticas=[0.1, 0.2, 0.3],
+            elongaciones=[0.01, 0.02, 0.03],
+            usar_sigma_elongacion=True,
+            sigma_elongacion_m=0.001,
+            tracking_inicial=[{
+                "video": "R2 P3 - 10 oscil.mp4",
+                "punto_inicial_px": [500, 400],
+                "instante_inicial_s": 1.25,
+            }],
+            k_dinamica_ingresada={"valor": 6.5, "incerteza": 0.1, "unidad": "N/m"},
+            confirmaciones={"longitud": True, "masas": True, "fps_declarados": True},
+            parametros_procesamiento={"ventana": 11, "eje": "auto"},
+        )
+        datos = main.json_entrada_usuario(args, escala)
+        self.assertEqual(datos["videos"][0]["video"], "R2 P3 - 10 oscil.mp4")
+        self.assertEqual(datos["regla"]["puntos_px"], [[100, 200], [900, 200]])
+        self.assertEqual(datos["regla"]["unidad_ingresada"], "cm")
+        self.assertEqual(datos["regla"]["sigma_clic_px"], 1.0)
+        self.assertEqual(datos["escala"]["valor"], escala[0])
+        self.assertEqual(datos["fps"]["estado"], "declarado_no_verificado")
+        self.assertTrue(datos["confirmaciones"]["masas"])
+        self.assertEqual(datos["parametros_procesamiento"]["ventana"], 11)
+        self.assertEqual(datos["masas_estaticas"], [0.1, 0.2, 0.3])
+        self.assertEqual(datos["elongaciones"], [0.01, 0.02, 0.03])
+        self.assertTrue(datos["usar_sigma_elongacion"])
+        self.assertEqual(datos["sigma_elongacion_m"], 0.001)
+        self.assertEqual(datos["tracking_inicial"][0]["punto_inicial_px"], [500, 400])
+        self.assertEqual(datos["tracking_inicial"][0]["instante_inicial_s"], 1.25)
+        texto = "\n".join(main.lineas_entrada_usuario_md(args, escala))
+        self.assertIn("Datos de entrada del usuario", texto)
+        self.assertIn("unidad ingresada: cm", texto)
+        self.assertIn("m_ef", texto)
+        self.assertIn("declarado_no_verificado", texto)
+        self.assertIn("masas [0.1, 0.2, 0.3] kg", texto)
+        self.assertIn("punto [500, 400] px", texto)
+        self.assertIn("instante 1.25 s", texto)
+
+    def test_resultados_json_incluye_entrada_usuario_y_masa_efectiva(self):
+        args = SimpleNamespace(
+            masa=0.07524, sigma_masa=0.00001,
+            masa_resorte=0.00506, sigma_masa_resorte=0.00001,
+            fps_sigma=0.0,
+        )
+        salida = main.resultados_json([], args, None)
+        self.assertIn("entrada_usuario", salida)
+        self.assertAlmostEqual(salida["masa_efectiva"]["total_kg"], 0.07524 + 0.00506 / 3.0)
+
+    def test_informe_etiqueta_k_ingresada_no_masa(self):
+        args = SimpleNamespace(
+            masa=0.07524, sigma_masa=0.00001,
+            masa_resorte=0.00506, sigma_masa_resorte=0.00001,
+            ventana=11, inicio=None, fin=None, recorte_auto=True,
+            escala_origen="regla marcada con clics",
+            k_dinamica_ingresada={"valor": 6.5, "incerteza": 0.1, "unidad": "N/m"},
+            masas_estaticas=[], elongaciones=[], usar_sigma_elongacion=False,
+            sigma_elongacion_m=None, tracking_inicial=[], fps_sigma=0.0,
+        )
+        escala = calibracion.escala_desde_valor(
+            2000.0, 10.0, origen="regla marcada con clics", ancho_px=1920, alto_px=1080
+        )
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "informe.md"
+            main.escribir_informe([], [], args, escala, None, str(ruta))
+            texto = ruta.read_text(encoding="utf-8")
+        self.assertIn("Constante elástica k ingresada", texto)
+        self.assertNotIn("Masa colgante inferida", texto)
+        self.assertIn("N/m", texto)
+
+
 class CalibracionEnPipelineTests(unittest.TestCase):
     def test_json_incluye_origen_validacion_y_comparacion(self):
         escala = calibracion.escala_desde_valor(

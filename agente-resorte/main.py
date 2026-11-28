@@ -88,6 +88,30 @@ def json_escala(escala, a=None):
     }
 
 
+def json_masa_efectiva(a):
+    if a is None:
+        return None
+    masa = float(getattr(a, "masa", 0.0))
+    sigma_masa = float(getattr(a, "sigma_masa", 0.0))
+    resorte = float(getattr(a, "masa_resorte", 0.0))
+    sigma_resorte = float(getattr(a, "sigma_masa_resorte", 0.0))
+    fraccion = 1.0 / 3.0
+    total = masa + fraccion * resorte
+    sigma = float(np.hypot(sigma_masa, fraccion * sigma_resorte))
+    return {
+        "colgante_kg": masa,
+        "sigma_colgante_kg": sigma_masa,
+        "resorte_kg": resorte,
+        "sigma_resorte_kg": sigma_resorte,
+        "fraccion_resorte": fraccion,
+        "total_kg": total,
+        "total_g": 1000.0 * total,
+        "sigma_total_kg": sigma,
+        "sigma_total_g": 1000.0 * sigma,
+        "formula": "m_ef = m + m_r/3",
+    }
+
+
 def lineas_calibracion_md(escala, a=None):
     """Bloque de Markdown con la trazabilidad completa de la calibración."""
     lineas = ["## Calibración espacial", ""]
@@ -134,6 +158,145 @@ def lineas_calibracion_md(escala, a=None):
         "por diseño no modifica T, ω, γ ni k.",
         "",
     ]
+    return lineas
+
+
+def lineas_fps_md(a, res):
+    declarados = list(getattr(a, "fps_declarados", None) or [])
+    estado = getattr(a, "fps_estado", None)
+    if not estado:
+        estado = "verificado" if getattr(a, "fps_sigma", 0.0) else "declarado_no_verificado"
+    usado = getattr(a, "fps_led", None) or getattr(a, "fps_real", None)
+    sigma = float(getattr(a, "fps_sigma", 0.0) or 0.0)
+    if usado is None and res:
+        usado = float(res[0]["fps_uso"])
+        sigma = float(res[0]["fps_sigma"])
+    referencia = getattr(a, "fps_referencia_temporal", None)
+    origen = "verificado con referencia temporal" if estado == "verificado" else "declarado por el video (sin verificar)"
+    lineas = ["## Referencia temporal", ""]
+    if declarados:
+        texto = ", ".join(
+            f"{item.get('video')}: {float(item['fps']):.3f} fps" if item.get("fps") else f"{item.get('video')}: sin declaración válida"
+            for item in declarados
+        )
+        lineas.append(f"- FPS declarados por el archivo: {texto}.")
+    lineas.append(f"- Estado: **{estado}**; origen considerado: **{origen}**.")
+    lineas.append(
+        f"- Valor temporal usado: **{usado:.3f} ± {sigma:.3f} fps**."
+        if usado is not None else "- Valor temporal usado: **no disponible**."
+    )
+    if referencia:
+        lineas.append(f"- Referencia temporal informada: **{referencia}**.")
+    if estado != "verificado":
+        lineas.append("- **ADVERTENCIA:** los FPS declarados no son una medición experimental verificada.")
+    lineas.append("")
+    return lineas
+
+
+def json_entrada_usuario(a, escala=None):
+    if a is None:
+        return None
+    puntos_regla = getattr(a, "puntos_regla", None)
+    if not puntos_regla:
+        metadatos_escala_previos = dict(getattr(escala, "metadatos", {}) or {})
+        p1 = metadatos_escala_previos.get("p1")
+        p2 = metadatos_escala_previos.get("p2")
+        puntos_regla = [p1, p2] if p1 and p2 else []
+    metadatos_escala = dict(getattr(escala, "metadatos", {}) or {})
+    validacion = dict(metadatos_escala.get("validacion") or {})
+    fps_estado = getattr(a, "fps_estado", None)
+    if not fps_estado:
+        fps_estado = "verificado" if getattr(a, "fps_sigma", 0.0) else "declarado_no_verificado"
+    return {
+        "origen": "sesión de interfaz o argumentos del proceso",
+        "videos": getattr(a, "video_metadatos", None) or [],
+        "regla": {
+            "puntos_px": puntos_regla,
+            "longitud_real_m": getattr(a, "regla_m", None) or metadatos_escala.get("longitud_m"),
+            "unidad_ingresada": getattr(a, "longitud_unidad", None),
+            "sigma_longitud_m": getattr(a, "sigma_regla_m", None) or metadatos_escala.get("sigma_longitud_m"),
+            "sigma_clic_px": getattr(a, "sigma_click_px", None) or metadatos_escala.get("sigma_punto_px"),
+        },
+        "escala": json_escala(escala, a),
+        "masas": {
+            "colgante_kg": getattr(a, "masa", None),
+            "sigma_colgante_kg": getattr(a, "sigma_masa", None),
+            "resorte_kg": getattr(a, "masa_resorte", None),
+            "sigma_resorte_kg": getattr(a, "sigma_masa_resorte", None),
+            "origen_colgante": getattr(a, "masa_origen", None),
+            "masa_efectiva": json_masa_efectiva(a),
+        },
+        "fps": {
+            "declarados": getattr(a, "fps_declarados", None) or [],
+            "estado": fps_estado,
+            "verificado_valor": getattr(a, "fps_led", None) or getattr(a, "fps_real", None),
+            "verificado_sigma": getattr(a, "fps_sigma", 0.0),
+            "referencia_temporal": getattr(a, "fps_referencia_temporal", None),
+            "declarados_confirmados": getattr(a, "fps_declarados_confirmados", False),
+        },
+        "masas_estaticas": list(getattr(a, "masas_estaticas", None) or []),
+        "elongaciones": list(getattr(a, "elongaciones", None) or []),
+        "usar_sigma_elongacion": bool(getattr(a, "usar_sigma_elongacion", False)),
+        "sigma_elongacion_m": getattr(a, "sigma_elongacion_m", None),
+        "tracking_inicial": list(getattr(a, "tracking_inicial", None) or []),
+        "confirmaciones": getattr(a, "confirmaciones", None) or {},
+        "advertencias_aceptadas": list(validacion.get("advertencias") or []) if validacion.get("confirmada") else [],
+        "parametros_procesamiento": getattr(a, "parametros_procesamiento", None) or {},
+    }
+
+
+def lineas_entrada_usuario_md(a, escala=None):
+    datos = json_entrada_usuario(a, escala)
+    if datos is None:
+        return []
+    regla = datos["regla"]
+    masas = datos["masas"]
+    fps = datos["fps"]
+    mef = masas.get("masa_efectiva") or {}
+    lineas = ["## Datos de entrada del usuario", ""]
+    if datos["videos"]:
+        nombres = ", ".join(str(item.get("video")) for item in datos["videos"])
+        lineas.append(f"- Videos: {nombres}.")
+    lineas.append(
+        f"- Regla: marcas {regla['puntos_px']}; longitud real "
+        f"{regla['longitud_real_m']} m (unidad ingresada: {regla['unidad_ingresada']}); "
+        f"σ_longitud {regla['sigma_longitud_m']} m; σ_clic {regla['sigma_clic_px']} px."
+    )
+    if datos["escala"]:
+        lineas.append(
+            f"- Escala calculada: {datos['escala']['valor']:.6g} ± {datos['escala']['sigma']:.6g} px/m; "
+            f"estado: {datos['escala']['validacion'].get('estado')}."
+        )
+    lineas.append(
+        f"- Masas: colgante {masas['colgante_kg']} ± {masas['sigma_colgante_kg']} kg; "
+        f"resorte {masas['resorte_kg']} ± {masas['sigma_resorte_kg']} kg; "
+        f"m_ef {mef.get('total_kg')} ± {mef.get('sigma_total_kg')} kg."
+    )
+    lineas.append(
+        f"- FPS: estado **{fps['estado']}**; declarados {fps['declarados']}; "
+        f"verificados {fps['verificado_valor']} ± {fps['verificado_sigma']}; "
+        f"referencia {fps['referencia_temporal']}."
+    )
+    if datos["masas_estaticas"] or datos["elongaciones"]:
+        lineas.append(
+            f"- Chequeo estático: masas {datos['masas_estaticas']} kg; "
+            f"elongaciones {datos['elongaciones']} m; "
+            f"usar_sigma_elongacion {datos['usar_sigma_elongacion']}; "
+            f"sigma_elongacion_m {datos['sigma_elongacion_m']}."
+        )
+    if datos["tracking_inicial"]:
+        marcados = ", ".join(
+            f"{item.get('video')}: punto {item.get('punto_inicial_px')} px, "
+            f"instante {item.get('instante_inicial_s')} s"
+            for item in datos["tracking_inicial"]
+        )
+        lineas.append(f"- Marcado inicial de tracking: {marcados}.")
+    if datos["confirmaciones"]:
+        lineas.append(f"- Confirmaciones: {datos['confirmaciones']}.")
+    if datos["advertencias_aceptadas"]:
+        lineas.append(f"- Advertencias aceptadas: {datos['advertencias_aceptadas']}.")
+    lineas.append(f"- Parámetros de procesamiento: {datos['parametros_procesamiento']}.")
+    lineas.append("")
     return lineas
 
 
@@ -434,7 +597,7 @@ def analizar_desde_preanalisis(video, a, escala, carpeta, preanalisis):
     # FPS de uso: medido con LED > --fps-real > declarado por el video
     if getattr(a, "fps_led", None):
         fps_uso, fps_sigma = a.fps_led, a.fps_sigma
-        origen = f"medido con LED ({a.f_led} Hz)"
+        origen = f"verificado con referencia temporal ({a.f_led})"
     elif getattr(a, "fps_real", None):
         fps_uso, fps_sigma = a.fps_real, 0.0
         origen = "--fps-real (valor informado a mano)"
@@ -984,6 +1147,7 @@ def resultados_json(res, a=None, escala=None):
         "advertencias": advertencias,
         "fecha": datetime.now(timezone.utc).isoformat(),
         "comando": " ".join(sys.argv),
+        "entrada_usuario": json_entrada_usuario(a, escala),
         "commit_git": _commit_git(),
         "python": entorno["python"],
         "version_python_completa": entorno["version_python_completa"],
@@ -997,11 +1161,19 @@ def resultados_json(res, a=None, escala=None):
              "resorte_g": 1000.0 * resorte_kg, "sigma_resorte_g": 1000.0 * sigma_resorte_kg}
             if a is not None else None
         ),
+        "masa_efectiva": json_masa_efectiva(a),
         "origen_masa_colgante": getattr(a, "masa_origen", None) if a is not None else None,
         "k_dinamica_ingresada": getattr(a, "k_dinamica_ingresada", None) if a is not None else None,
         "fps": (
             {"declarado": float(res[0]["fps_decl"]), "usado": float(res[0]["fps_uso"]),
              "sigma": float(res[0]["fps_sigma"]), "origen": res[0]["fps_origen"],
+             "estado": (
+                 getattr(a, "fps_estado", None)
+                 if a is not None and getattr(a, "fps_estado", None)
+                 else ("verificado" if res[0]["fps_sigma"] else "declarado_no_verificado")
+             ),
+             "referencia_temporal": getattr(a, "fps_referencia_temporal", None) if a is not None else None,
+             "declarados_confirmados": getattr(a, "fps_declarados_confirmados", False) if a is not None else False,
              "por_video": {
                  r["nombre"]: {"declarado": float(r["fps_decl"]), "usado": float(r["fps_uso"]),
                                "sigma": float(r["fps_sigma"]), "origen": r["fps_origen"]}
@@ -1058,24 +1230,31 @@ def escribir_informe(res, fallidos, a, escala, k_e, ruta):
         else "final del registro"
     )
     origen_escala = getattr(a, "escala_origen", "no informado")
+    masa_efectiva = json_masa_efectiva(a)
     x_eqs = [r["x_eq"] for r in res if r.get("x_eq") is not None]
     L = ["# Análisis del resorte: resultados", "", "## Resumen", "",
          f"- Videos analizados: **{len(res)}** ({sum(r.get('estado') == 'aceptable' for r in res)} válidos para el agregado)",
          f"- Videos con errores: **{len(fallidos)}**",
          f"- Masa colgante: **{fmt(ufloat(a.masa, a.sigma_masa), 'kg')}** = **{fmt(ufloat(1000*a.masa, 1000*a.sigma_masa), 'g')}**",
          f"- Masa del resorte: **{fmt(ufloat(a.masa_resorte, a.sigma_masa_resorte), 'kg')}** = **{fmt(ufloat(1000*a.masa_resorte, 1000*a.sigma_masa_resorte), 'g')}**",
+         f"- Masa efectiva: **{fmt(ufloat(masa_efectiva['total_kg'], masa_efectiva['sigma_total_kg']), 'kg')}** = "
+         f"**{fmt(ufloat(masa_efectiva['total_g'], masa_efectiva['sigma_total_g']), 'g')}** "
+         "(m + m_r/3; la fracción del resorte se suma una sola vez)",
          f"- Escala espacial: **{fmt(ufloat(*escala), 'px/m')}** (origen: {origen_escala})",
          f"- Filtro de señal: **{a.ventana} cuadros**",
          f"- Umbral de residuo para Aceptable: **{getattr(a, 'residuo_max_pct', 8.0):.1f} % de la amplitud**",
           f"- Inicio del ajuste: **{inicio_txt}**",
           f"- Fin del ajuste: **{fin_txt}**", ""]
     L += lineas_calibracion_md(escala, a)
+    L += lineas_entrada_usuario_md(a, escala)
+    L += lineas_fps_md(a, res)
     k_ingresada = getattr(a, "k_dinamica_ingresada", None)
+
     if k_ingresada:
         k_valor = ufloat(k_ingresada["valor"], k_ingresada["incerteza"])
         L.insert(
             6,
-            f"- Masa colgante inferida a partir de k dinámica ingresada: "
+            f"- Constante elástica k ingresada: "
             f"**{fmt(k_valor, 'N/m')}**; se usaron los ajustes válidos de las trayectorias.",
         )
     if x_eqs:
