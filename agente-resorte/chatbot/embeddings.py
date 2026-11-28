@@ -502,6 +502,53 @@ def _rrf_merge(
     return merged
 
 
+def _embeddings_complete(db_path: Path, embeddings_db_path: Path) -> bool:
+    if not Path(embeddings_db_path).exists() or not Path(db_path).exists():
+        return False
+    try:
+        emb_conn = _connect(embeddings_db_path)
+        try:
+            embedded_rows = emb_conn.execute(
+                "SELECT chunk_id, model, dim FROM chunk_embeddings"
+            ).fetchall()
+            metadata = {
+                row["key"]: row["value"]
+                for row in emb_conn.execute("SELECT key, value FROM metadata")
+            }
+        finally:
+            emb_conn.close()
+        idx_conn = _connect(db_path)
+        try:
+            index_ids = {
+                row["chunk_id"]
+                for row in idx_conn.execute("SELECT chunk_id FROM chunks")
+            }
+        finally:
+            idx_conn.close()
+    except sqlite3.Error:
+        return False
+    if not index_ids:
+        return False
+    embedded_ids = {row["chunk_id"] for row in embedded_rows}
+    if embedded_ids != index_ids:
+        return False
+    models = {row["model"] for row in embedded_rows}
+    dims = {row["dim"] for row in embedded_rows}
+    if len(models) != 1 or len(dims) != 1:
+        return False
+    dim = next(iter(dims))
+    if not isinstance(dim, int) or dim <= 0:
+        return False
+    meta_model = metadata.get("model")
+    if meta_model and meta_model not in models:
+        return False
+    if metadata.get("embeddings_version") != config.EMBEDDINGS_VERSION:
+        return False
+    if metadata.get("chunks") != str(len(index_ids)):
+        return False
+    return True
+
+
 def hybrid_search(
     query: str,
     db_path: Path = config.DB_PATH,
@@ -541,6 +588,8 @@ def hybrid_search(
         )
     for item in fts_results:
         item["mode"] = "fts"
+    if not _embeddings_complete(db_path, embeddings_db_path):
+        return fts_results[:limit]
     semantic_results = semantic_search(
         query,
         db_path=db_path,

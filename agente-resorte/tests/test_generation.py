@@ -62,6 +62,60 @@ class GenerationTests(unittest.TestCase):
         self.assertIn(text, calls["prompt"])
         self.assertEqual(result["references"][0]["page"], 1)
 
+    def test_fallback_a_fts_si_no_hay_embeddings(self):
+        text = "La constante elastica k caracteriza la rigidez del resorte; la fuerza es proporcional a la deformacion y se expresa F = kx."
+        fragments = [source(text)]
+        claim = "La constante elastica k caracteriza la rigidez del resorte."
+
+        def retrieve(received_question, limit):
+            raise FileNotFoundError("sin embeddings")
+
+        def check_model(model, base_url, timeout):
+            return [model]
+
+        def complete(system_prompt, user_prompt, model, base_url, timeout):
+            return f"{claim} [F1]."
+
+        with patch("chatbot.generation.fts_search", return_value=fragments) as fts:
+            result = answer_question(
+                "Que representa la constante elastica?",
+                retriever=retrieve,
+                model_checker=check_model,
+                chat_completion=complete,
+            )
+        self.assertTrue(fts.called)
+        self.assertTrue(result["references"])
+
+    def test_reformulacion_evita_chunk_ya_usado(self):
+        anterior = source(
+            "La constante elastica k caracteriza la rigidez del resorte; la fuerza es proporcional a la deformacion y se expresa F = kx.",
+            chunk_id="chunk-anterior",
+        )
+        alternativo = source(
+            "La rigidez del resorte se cuantifica con la constante elastica k, y la fuerza recuperadora crece de forma proporcional a la deformacion.",
+            page=2,
+            chunk_id="chunk-alternativo",
+        )
+        prompts = {}
+
+        def complete(system_prompt, user_prompt, model, base_url, timeout):
+            prompts["user"] = user_prompt
+            return (
+                "La rigidez del resorte se cuantifica con la constante elastica k, "
+                "y la fuerza recuperadora crece de forma proporcional a la deformacion. [F1]."
+            )
+
+        result = answer_question(
+            "Que representa la constante elastica?",
+            retriever=lambda *args, **kwargs: [anterior, alternativo],
+            model_checker=lambda *args: ["modelo"],
+            chat_completion=complete,
+            reformulacion=True,
+            evitar_chunk_ids=["chunk-anterior"],
+        )
+        self.assertEqual(result["references"][0]["chunk_id"], "chunk-alternativo")
+        self.assertIn("otra respuesta", prompts["user"])
+
     def test_mechanical_energy_context(self):
         text = "La energia mecanica se expresa como suma de energia cinetica y energia potencial; E mec = E cin + E pot."
         _, calls = self.run_answer("Que relacion existe entre energia mecanica, cinetica y potencial?", [source(text)])

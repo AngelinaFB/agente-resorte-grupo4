@@ -230,6 +230,50 @@ class EmbeddingsTests(unittest.TestCase):
             "La búsqueda híbrida debe recuperar por FTS si el AND estricto no encuentra resultados",
         )
 
+    def test_hybrid_no_usa_semantica_con_embeddings_incompletos(self):
+        conn = sqlite3.connect(str(self.emb))
+        try:
+            conn.execute(
+                "DELETE FROM chunk_embeddings WHERE chunk_id != "
+                "(SELECT chunk_id FROM chunk_embeddings LIMIT 1)"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        results = hybrid_search(
+            "periodo de oscilacion",
+            db_path=self.db,
+            embeddings_db_path=self.emb,
+            embedder=fake_embed,
+            limit=3,
+        )
+
+        self.assertTrue(results)
+        self.assertTrue(all(item["mode"] == "fts" for item in results))
+
+    def test_hybrid_no_usa_semantica_si_los_chunk_ids_no_coinciden(self):
+        conn = sqlite3.connect(str(self.emb))
+        try:
+            conn.execute(
+                "UPDATE chunk_embeddings SET chunk_id = 'chunk-obsoleto' "
+                "WHERE chunk_id = (SELECT chunk_id FROM chunk_embeddings LIMIT 1)"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        results = hybrid_search(
+            "periodo de oscilacion",
+            db_path=self.db,
+            embeddings_db_path=self.emb,
+            embedder=fake_embed,
+            limit=3,
+        )
+
+        self.assertTrue(results)
+        self.assertTrue(all(item["mode"] == "fts" for item in results))
+
     def test_conceptual_queries_retrieve_relevant_pages(self):
         cases = [
             ("¿Qué determina el período de oscilación de un resorte?", 1),

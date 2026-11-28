@@ -2,6 +2,7 @@ import base64
 import html
 import io
 import json
+import sqlite3
 from contextlib import ExitStack
 import re
 import tempfile
@@ -538,6 +539,18 @@ def _es_pregunta_bibliografica(mensaje):
     )
 
 
+def _es_pedido_de_reformulacion(mensaje):
+    texto = _normalizar_texto_chat(mensaje)
+    return any(
+        frase in texto
+        for frase in (
+            "otra respuesta", "otra explicacion", "otra forma", "de otra manera",
+            "explicame de nuevo", "explica de nuevo", "puedes explicar",
+            "podes explicar", "reformula", "da otra", "dar otra",
+        )
+    )
+
+
 def _es_consulta_fisica_chat(mensaje):
     palabras = re.findall(r"[a-z0-9]+", _normalizar_texto_chat(mensaje))
     temas = (
@@ -776,18 +789,23 @@ def responder_chat_resultados(mensaje, analisis):
     return "**Resultados de tu análisis (datos del informe, no bibliografía)**\n\n" + "\n\n".join(respuestas)
 
 
-def responder_chat_bibliografia(pregunta):
+def responder_chat_bibliografia(pregunta, reformulacion=False, evitar_chunk_ids=()):
     try:
         from chatbot.generation import answer_question
 
-        resultado = answer_question(pregunta, limit=8)
+        resultado = answer_question(
+            pregunta,
+            limit=8,
+            reformulacion=reformulacion,
+            evitar_chunk_ids=evitar_chunk_ids,
+        )
     except (ImportError, ModuleNotFoundError):
         return (
             "**Bibliografía de la cátedra**\nNo se pudieron cargar sus dependencias. "
             "Desde la carpeta `agente-resorte`, ejecutá "
             "`python -m pip install -r requirements-chatbot.txt`."
         )
-    except FileNotFoundError:
+    except (FileNotFoundError, sqlite3.Error):
         return (
             "**Bibliografía de la cátedra**\nEl índice bibliográfico local todavía no está preparado. "
             "Desde PowerShell, en `agente-resorte`, ejecutá el script `setup-chatbot.ps1` y asegurate "
@@ -797,6 +815,14 @@ def responder_chat_bibliografia(pregunta):
         return f"**Bibliografía de la cátedra**\nNo pude completar la consulta: {exc}"
     except Exception as exc:
         return f"**Bibliografía de la cátedra**\nFalló la consulta ({type(exc).__name__}): {exc}"
+
+    if not reformulacion:
+        st.session_state["ultima_pregunta_bibliografica_chat"] = pregunta
+        st.session_state["ultimos_chunk_ids_bibliografia_chat"] = tuple(
+            referencia.get("chunk_id")
+            for referencia in resultado.get("references", [])
+            if referencia.get("chunk_id")
+        )
 
     estados = {
         "respaldada": "respuesta respaldada",
@@ -877,6 +903,17 @@ def responder_chat_inicial(mensaje):
     respuesta_social = _respuesta_social_chat(mensaje)
     if respuesta_social:
         return respuesta_social
+    if _es_pedido_de_reformulacion(mensaje):
+        pregunta_anterior = st.session_state.get("ultima_pregunta_bibliografica_chat")
+        if not pregunta_anterior:
+            return (
+                "No tengo una respuesta bibliográfica anterior en esta conversación. "
+                "Preguntame primero, por ejemplo: «¿Qué es el período de oscilación?»."
+            )
+        chunk_ids = st.session_state.get("ultimos_chunk_ids_bibliografia_chat") or ()
+        return responder_chat_bibliografia(
+            pregunta_anterior, reformulacion=True, evitar_chunk_ids=chunk_ids
+        )
     comando = _normalizar_texto_chat(mensaje).strip(" ¿?¡!.,")
     if comando in {
         "calibrar", "calibracion", "abrir calibracion", "abrir selectores",
@@ -907,8 +944,6 @@ def responder_chat_inicial(mensaje):
     if _es_consulta_resultado_chat(mensaje):
         analisis_actual = _analisis_vigente_chat(videos_actuales)
         if analisis_actual is None:
-            if _es_pregunta_bibliografica(mensaje):
-                return responder_chat_bibliografia(mensaje)
             return (
                 "**Resultados de tu análisis**\nNo encuentro una corrida vigente con los datos "
                 "actuales. Escribí «analizar» para generar el informe y después preguntame por "

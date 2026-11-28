@@ -6,7 +6,7 @@ import json
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from . import config
 from .embeddings import hybrid_search
@@ -16,6 +16,7 @@ from .evidence import (
     select_evidence,
     validate_claims,
 )
+from .index import search as fts_search
 
 DEFAULT_GENERATION_MODEL = "qwen2.5:7b"
 INSUFFICIENT_CONTEXT = INSUFFICIENT_EVIDENCE
@@ -162,6 +163,8 @@ def answer_question(
     retriever: Retriever = hybrid_search,
     model_checker: ModelChecker = check_ollama_model,
     chat_completion: ChatCompletion = _ollama_chat,
+    reformulacion: bool = False,
+    evitar_chunk_ids: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Recupera, filtra, genera y valida; texto no verificado nunca se expone como respuesta."""
     question = (question or "").strip()
@@ -171,8 +174,38 @@ def answer_question(
     started = time.perf_counter()
 
     retrieval_started = time.perf_counter()
-    candidates = retriever(question, limit=limit)
+    try:
+        candidates = retriever(question, limit=limit)
+    except FileNotFoundError:
+        candidates = fts_search(question, limit=limit)
+        if not candidates:
+            candidates = fts_search(question, limit=limit, match_any=True)
     selection = select_evidence(question, candidates)
+    evitar = set(evitar_chunk_ids or ())
+    if evitar and reformulacion:
+        anteriores = [
+            item for item in selection["accepted"] if item.get("chunk_id") in evitar
+        ]
+        alternativas = [
+            item for item in selection["accepted"] if item.get("chunk_id") not in evitar
+        ]
+        if alternativas:
+            selection["accepted"] = alternativas
+            selection["discarded"].extend(anteriores)
+            cubiertos = sorted(
+                {group for item in alternativas for group in item["matched_groups"]}
+            )
+            esperados = selection["expected_groups"]
+            selection["covered_groups"] = cubiertos
+            selection["missing_groups"] = [
+                group for group in esperados if group not in cubiertos
+            ]
+            selection["coverage_complete"] = bool(esperados) and set(esperados).issubset(
+                set(cubiertos)
+            )
+            selection["status"] = (
+                "respaldada" if selection["coverage_complete"] else "parcial"
+            )
     retrieval_seconds = time.perf_counter() - retrieval_started
 
     accepted = selection["accepted"]
@@ -192,6 +225,12 @@ def answer_question(
             "Devuelve citas textuales exactas que respondan directamente, cada una seguida de "
             "su referencia [F#]. No parafrasees, calcules ni agregues explicaciones."
         )
+        if reformulacion:
+            user_prompt += (
+                "\nEl usuario pidió otra respuesta. Si hay otra cita compatible en la evidencia "
+                "aceptada, devuélvela en lugar de repetir la anterior; si no la hay, devuelve la "
+                "misma cita textual. No inventes contenido nuevo."
+            )
         generation_started = time.perf_counter()
         try:
             model_checker(model, base_url, min(timeout, 10.0))
