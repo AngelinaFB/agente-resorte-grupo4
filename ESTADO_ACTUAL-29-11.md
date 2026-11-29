@@ -1,143 +1,195 @@
-Estado actual y plan de mejora del sistema de análisis del resorte
-1. Estado actual del sistema
-El sistema de análisis del resorte se encuentra en una etapa funcional y cuenta con una base de procesamiento y validación bastante desarrollada. Actualmente puede analizar videos de un experimento, detectar el movimiento del resorte, realizar ajustes matemáticos y obtener parámetros físicos acompañados de sus incertidumbres.
+# Estado actual y plan de mejora del sistema de análisis del resorte
 
-La última ejecución analizada procesó correctamente un video, sin errores de procesamiento y con 956 cuadros detectados. Los resultados obtenidos fueron considerados aceptables según los criterios de calidad implementados en el sistema.
+**Actualización:** 29 de noviembre de 2026.
+**Alcance de esta actualización:** exclusivamente documental. Se conserva sin cambios el análisis R2-P3 del Grupo 4 generado el 28 de noviembre de 2026 (`resultados_resorte (1).zip`). 
 
-Entre los principales resultados se encuentran:
-Parámetro	Resultado
-Masa colgante	75,240 ± 0,014 g
-Masa del resorte	5,060 ± 0,010 g
-Masa efectiva	76,927 ± 0,014 g
-Período	0,814701 ± 0,000076 s
-Frecuencia angular	7,71226 ± 0,00072 rad/s
-Constante elástica (con masa efectiva)	4,5755 ± 0,0012 N/m
-Amplitud	0,020379 ± 0,000082 m
+## 1. Estado actual del sistema
 
-También se implementaron mecanismos para validar la calibración espacial, detectar errores en los datos ingresados, advertir sobre marcas demasiado próximas y verificar que los datos utilizados no hayan cambiado después de confirmar una calibración.
+El sistema de análisis del resorte se encuentra en una etapa funcional: procesa videos, detecta el movimiento, calibra espacialmente, filtra la señal, ajusta un modelo de oscilador amortiguado y obtiene parámetros físicos con incertidumbres. La ejecución del agente para R2-P3 terminó sin errores de procesamiento y fue clasificada como `aceptable` según los criterios internos de calidad.
 
-La última verificación automática reportada fue satisfactoria: 163 pruebas pasaron, sin errores de compilación ni problemas detectados por git diff --check.
+### 1.1 Análisis R2-P3 vigente del Grupo 4
 
-Sin embargo, que el análisis sea aceptable no significa que los resultados experimentales estén completamente validados. Todavía existen limitaciones que pueden afectar la precisión de los parámetros calculados.
-Limitaciones actuales
-1. Frecuencia de cuadros (FPS): el sistema utiliza los 120 FPS declarados por el video, pero todavía no se verificó experimentalmente que representen la frecuencia real de captura. Esto afecta directamente el cálculo del período, la frecuencia angular y los demás parámetros que dependen del tiempo.
+Los valores siguientes son los del informe generado por el agente para R2-P3 y se mantienen como el análisis vigente del Grupo 4:
 
-2. Cantidad de repeticiones: el resultado actual proviene de un único video. No se cuenta todavía con suficientes repeticiones para evaluar la reproducibilidad del experimento.
+| Parámetro | Resultado vigente |
+|---|---:|
+| Cuadros totales / detectados | 920 / 920 (0 perdidos) |
+| Masa colgante total | 106,140 ± 0,010 g |
+| Masa del resorte | 5,060 ± 0,010 g |
+| Masa efectiva (`m + m_r/3`) | 107,8267 ± 0,0105 g |
+| Período | 0,814780 ± 0,000080 s |
+| Frecuencia angular | 7,71151 ± 0,00076 rad/s |
+| Amortiguamiento temporal `γ` | 0,00515392 ± 0,000623 s⁻¹ |
+| Constante elástica (con masa efectiva) | 6,41218 ± 0,00140 N/m |
+| Amplitud del ajuste `A` | 0,020607 ± 0,000070 m |
+| Posición de equilibrio `C` | 0,000252 ± 0,000021 m |
 
-3. Validación estática: no se ingresaron mediciones estáticas independientes para contrastar la constante elástica y la elongación esperada con los resultados dinámicos.
+La masa colgante total de 106,140 g corresponde a 75,240 g de la carga P3 más 30,900 g del recipiente. La masa efectiva incluye además un tercio de la masa del resorte, según la convención `m_ef = m + m_r/3` registrada en `resultados.json`:
 
-4. Instante de liberación: el análisis comienza en un instante seleccionado, pero todavía debe comprobarse que coincida correctamente con el momento en que se libera el resorte.
+`m_ef = 30,900 + 75,240 + 5,060/3 = 107,8267 g`.
 
-5. Incertidumbres: el sistema calcula y propaga incertidumbres, pero todavía es necesario revisar si contempla adecuadamente todas las fuentes de error experimentales y sistemáticos.
+La incertidumbre propagada es `σ_m = sqrt(0,01² + (0,01/3)²) = 0,01054 g`, obtenida al combinar las incertidumbres de las pesadas suponiendo que son independientes; se expresa en el documento como `±0,0105 g` en la tabla anterior.
 
-En conclusión, el sistema ya puede procesar videos y producir resultados físicos coherentes, pero todavía necesita una etapa de validación experimental para determinar qué tan confiables son esos resultados.
+El tramo ajustado fue 0,500–8,158 s, con 9,399 ciclos, 97,77 cuadros por período y RMS del residuo igual al 2,43 % de la amplitud, por debajo del umbral del 8 %. Estos criterios evalúan la calidad del procesamiento; no constituyen por sí solos una validación experimental.
 
-2. Pasos que seguiría para mejorarlo
-Mi recomendación es avanzar por etapas, priorizando primero los aspectos que pueden afectar a todos los resultados del análisis.
-Etapa 1. Verificar la frecuencia real de los videos (FPS)
-Primera prioridad
-Este es el primer aspecto que mejoraría porque el tiempo es una variable fundamental del análisis.
+### 1.2 Nota de trazabilidad
 
-Actualmente, el sistema toma los 120 FPS declarados por el archivo. El problema es que ese valor no necesariamente representa la frecuencia real con la que la cámara capturó el movimiento.
+La única referencia válida del análisis R2-P3 del Grupo 4 es el artefacto generado por el agente y conservado en `resultados_resorte (1).zip`.
 
-Primero realizaría una auditoría del funcionamiento actual para determinar:
-- Cómo obtiene el sistema los FPS.
-- Si utiliza los FPS declarados por el archivo o los tiempos individuales de cada cuadro.
-- Cómo calcula el tiempo asociado a cada cuadro.
-- Si contempla videos con frecuencia variable (VFR).
-- Qué información temporal proporciona el archivo y qué limitaciones tiene.
-Después, definiría un procedimiento experimental para verificar la frecuencia real de captura y su incertidumbre.
+### 1.3 Limitaciones actuales
 
-Resultado esperado: contar con una referencia temporal confiable para que los cálculos físicos no dependan únicamente de un valor declarado por el archivo.
-Etapa 2. Realizar múltiples repeticiones del experimento
-Una vez que la referencia temporal sea confiable, realizaría varias grabaciones del mismo experimento, manteniendo las condiciones lo más constantes posible.
+1. **FPS no verificados.** El análisis usa 120 FPS declarados por el archivo; véase la sección 3.
+2. **Cantidad de repeticiones.** El resultado actual proviene de un único video; faltan repeticiones para evaluar reproducibilidad.
+3. **Validación estática.** No se ingresaron mediciones estáticas independientes para contrastar `k` y la elongación esperada. La funcionalidad existe en el código pero no se usó en esta corrida.
+4. **Instante de liberación.** El recorte automático dio 0,500 s y el informe advierte que la oscilación ya estaba presente desde el primer cuadro; falta contrastarlo visualmente con el video.
+5. **Incertidumbres.** El sistema propaga masa, calibración espacial y covarianza del ajuste, pero faltan FPS verificados, variabilidad entre repeticiones y respaldo documental completo de las incertezas de calibración (sección 2).
 
-Por ejemplo:
-- Realizar entre 5 y 10 repeticiones iniciales.
-- Mantener la misma masa colgante.
-- Utilizar el mismo resorte.
-- Mantener la misma configuración de cámara.
-- Repetir el procedimiento de liberación.
-Luego compararía los resultados de cada video, especialmente el período, la constante elástica y el amortiguamiento.
+Que el análisis sea aceptable según los criterios de calidad del agente no significa que los resultados experimentales estén completamente validados.
 
-Esto permitiría determinar si los resultados son reproducibles y si las diferencias entre mediciones son compatibles con las incertidumbres calculadas.
+## 2. Calibración espacial
 
-Resultado esperado: obtener resultados representativos del experimento y no depender de una única grabación.
-Etapa 3. Validar los resultados dinámicos con mediciones estáticas
-El sistema obtiene la constante elástica a partir del movimiento oscilatorio. Sin embargo, sería conveniente contrastar ese resultado con un método independiente.
+### 2.1 Tabla comparativa de calibraciones
 
-Para ello, realizaría un experimento estático:
-1. Medir la posición del resorte sin carga.
-2. Colocar diferentes masas conocidas.
-3. Medir la elongación producida por cada masa.
-4. Calcular la constante elástica mediante la relación entre fuerza y elongación.
-5. Comparar el resultado con el obtenido mediante el análisis dinámico.
-También compararía la elongación estática medida con la posición de equilibrio calculada por el sistema.
+| Grupo | Referencia física | Longitud real | Distancia en píxeles | Escala (px/m) | Escala (m/px) | Función dentro del análisis |
+|---|---|---:|---:|---:|---:|---|
+| Grupo 4 | Regla visible en el video | 39 cm (0,39 m) | 841,06 px | 2156,56 | ≈0,00046370 | **Referencia espacial principal del Grupo 4**; usada en el análisis R2-P3 vigente |
+| Grupo 8 | Dimensión del recipiente | 13,425 cm | No trazable en el análisis vigente (ver nota) | ≈2262,44 | ≈0,000442 | **Referencia independiente** para la comparación; no sustituye a la calibración del Grupo 4 |
 
-Resultado esperado: disponer de una segunda medición independiente que permita evaluar la coherencia de los resultados.
-Etapa 4. Mejorar la detección del instante de liberación
-El instante inicial del análisis puede influir en el ajuste matemático, especialmente si se incluyen cuadros correspondientes al movimiento previo a la liberación.
+La calibración principal del Grupo 4 se obtiene de la regla visible en el video mediante dos clics sobre sus extremos y la longitud real informada:
 
-Revisaría cómo se determina actualmente el comienzo de la oscilación y evaluaría alternativas para detectar automáticamente el momento en que el resorte comienza a moverse.
+`s = distancia_px / longitud_m = 841,06 px / 0,39 m ≈ 2156,56 px/m`.
 
-También incorporaría una posibilidad de corrección manual cuando la detección automática no sea suficientemente precisa.
+Esta calibración debe considerarse válida siempre que los 39 cm correspondan efectivamente a la distancia entre los dos puntos seleccionados sobre la regla. La escala debe proceder de esa medición sobre la regla y no de una constante fija introducida en el código. El JSON del análisis registra `dato_del_usuario = true`, `valor_predeterminado_usado = false`, los puntos `(918, 237)` y `(928, 1078)`, una longitud `L = 0,390 m`, una distancia `d = 841,05945 px`, `σ_click = 1 px` y `σ_L = 0,00041 m`. Con esos datos:
 
-Resultado esperado: evitar que el análisis incluya movimientos previos o transitorios que puedan distorsionar los parámetros calculados.
-Etapa 5. Auditar las incertidumbres experimentales
-Una vez mejoradas las mediciones, revisaría el modelo de incertidumbres del sistema.
+`s = d/L = 841,05945/0,390 = 2156,5627 px/m`.
 
-Actualmente se contemplan distintas fuentes de error, como la masa, la calibración espacial y los clics utilizados para seleccionar puntos. Sin embargo, todavía es necesario evaluar si se están contemplando todos los errores relevantes.
+`σ_s = s·sqrt[(σ_d/d)² + (σ_L/L)²] = 4,2766 px/m` (≈0,20 % relativo), donde `σ_d = sqrt(2) px`.
 
-Revisaría especialmente:
-- Incertidumbre de los FPS y del tiempo.
-- Incertidumbre de la calibración espacial.
-- Error de detección de la posición del objeto.
-- Incertidumbre de las masas.
-- Variabilidad entre repeticiones.
-- Posibles errores sistemáticos del procedimiento experimental.
-También distinguiría claramente entre incertidumbres estadísticas y sistemáticas.
+`σ_click = 1 px` corresponde a cada extremo de la regla; por eso la incertidumbre de la distancia se obtiene combinando los dos clics independientes, y no tomando `1 px` como incertidumbre total de la distancia.
 
-Resultado esperado: que las incertidumbres informadas representen mejor la precisión real del experimento y no solamente la precisión matemática del ajuste.
-Etapa 6. Mejorar los informes y la interpretación de resultados
-Finalmente, mejoraría la presentación de los resultados para que el sistema no se limite a mostrar valores calculados, sino que también permita interpretar la calidad del experimento.
+"El archivo de resultados registra sigma_L=0,00041 m, pero no documenta su derivación experimental. Ese valor es numéricamente compatible con el modelo rectangular de dos lecturas independientes sobre una regla graduada en 1 mm, que produciría aproximadamente 0,000408 m. No está demostrado documentalmente que ese haya sido el modelo realmente utilizado; por tanto, esta incertidumbre debe considerarse una estimación pendiente de trazabilidad."
 
-Incorporaría:
-- Comparación entre distintas repeticiones.
-- Comparación entre métodos estáticos y dinámicos.
-- Identificación de resultados que no cumplen los criterios de calidad.
-- Advertencias sobre datos no verificados.
-- Gráficos comparativos.
-- Un resumen de las principales fuentes de incertidumbre.
-- Una conclusión automática que distinga resultados aceptables, resultados dudosos y análisis que requieren repetición.
-Resultado esperado: generar informes más completos, transparentes y útiles para evaluar el experimento.
+Queda pendiente documentar la procedencia trazable de la longitud de 39 cm y de su incerteza; una suposición no debe presentarse como medición experimental.
 
-3. Orden de trabajo recomendado
-No implementaría todas las mejoras al mismo tiempo. Seguiría este orden:
-1. Auditar y verificar los FPS
-   
-   Confirmar cómo se obtiene el tiempo y establecer un método de verificación experimental.
-2. Realizar nuevas repeticiones
-   
-   Obtener varias mediciones con condiciones experimentales controladas.
-3. Validar mediante un experimento estático
-   
-   Contrastar la constante elástica y la elongación con un método independiente.
-4. Mejorar la detección de la liberación
-   
-   Asegurar que el análisis comience en el instante correcto.
-5. Revisar el modelo de incertidumbres
-   
-   Incorporar las fuentes de error que todavía no estén contempladas.
-6. Mejorar los informes
-   
-   Incorporar comparaciones, advertencias y conclusiones más completas.
-4. Conclusión general
-El sistema ya cuenta con una estructura funcional para analizar el movimiento de un resorte mediante videos. Puede realizar calibraciones espaciales, detectar posiciones, ajustar modelos matemáticos, calcular parámetros físicos, propagar incertidumbres y evaluar la calidad de los resultados.
+La escala del Grupo 8 se calculó a partir de otra referencia física: la dimensión del recipiente, 13,425 cm, equivalente a ≈2262,44 px/m (≈0,000442 m/px). En el informe histórico del 13/11 se registró además un alto de 322 px para la pesa, que daría ≈2398 px/m y difiere ≈6 % de la escala declarada; en cambio, 13,425 cm a 2262,44 px/m implicarían ≈304 px. Esa diferencia se documenta como discrepancia histórica pendiente y no se usa para reemplazar ninguna de las dos escalas.
 
-Por lo tanto, considero que el principal desafío actual ya no es conseguir que el sistema realice los cálculos, sino demostrar que los datos utilizados y los resultados obtenidos representan correctamente el fenómeno físico estudiado.
+La relación entre ambas calibraciones es `2262,44 / 2156,56 ≈ 1,049`: la escala del Grupo 8 es ≈4,9 % mayor en px/m. Esta diferencia no demuestra por sí sola que alguno de los dos cálculos sea incorrecto, porque las referencias físicas son distintas: regla visible en el video para el Grupo 4, dimensión del recipiente para el Grupo 8. No se modifica la calibración del Grupo 4 para forzar una coincidencia con la del Grupo 8.
 
-La siguiente etapa debería centrarse en la validación experimental. En particular, empezaría por verificar los FPS antes de modificar las fórmulas o los modelos matemáticos. Después avanzaría con nuevas repeticiones y mediciones estáticas independientes.
+### 2.2 Consecuencias físicas de la diferencia de escalas
 
-Una vez resueltos esos puntos, tendría sentido profundizar en las mejoras del procesamiento, las incertidumbres y la presentación de informes.
+| Magnitud | Dependencia de la escala espacial |
+| --- | --- |
+| Posición | Directa |
+| Amplitud | Directa |
+| Velocidad | Directa |
+| Aceleración | Directa |
+| Energía cinética | Cuadrática |
+| Energía potencial elástica | Cuadrática |
+| Período | No depende de la escala espacial |
+| Frecuencia | No depende de la escala espacial |
+| Constante elástica dinámica calculada mediante masa y período | No depende de la escala espacial |
+| Parámetros de amortiguamiento temporal | No dependen de la escala espacial si se expresan en unidades de tiempo |
 
-El objetivo final sería pasar de un sistema que analiza videos y obtiene resultados matemáticamente consistentes a una herramienta de análisis experimental cuyos resultados también estén respaldados por mediciones verificables y reproducibles.
+La diferencia entre escalas se cuantifica con `r = 2156,56/2262,44 = 0,953202`. Al pasar de la escala del Grupo 4 (`2156,56 px/m`) a la del Grupo 8 (`2262,44 px/m`), las magnitudes lineales bajan `4,68 %` y las energías bajan `9,14 %`. En sentido inverso, las magnitudes lineales suben `4,91 %` y las energías suben `10,06 %`.
+
+Este es un análisis de sensibilidad que reutiliza el mismo tracking y el mismo ajuste, cambiando únicamente la escala espacial. No es un nuevo procesamiento ni una nueva medición experimental.
+
+| Magnitud | Grupo 4 vigente | Con escala Grupo 8 | Cambio G4 → G8 |
+|---|---:|---:|---:|
+| A (m) | 0,02060692 | 0,01964256 | −4,68 % |
+| C (m) | 0,00025164 | 0,00023986 | −4,68 % |
+| v_max (m/s) | 0,15881942 | 0,15138701 | −4,68 % |
+| a_max (m/s²) | 1,22345367 | 1,16619868 | −4,68 % |
+| Ec_max (J) | 0,00139205 | 0,00126481 | −9,14 % |
+| Ep_max (J) | 0,00137538 | 0,00124966 | −9,14 % |
+| Et_media (J) | 0,00130788 | 0,00118833 | −9,14 % |
+
+Las posiciones, amplitudes, velocidades y aceleraciones cambian linealmente con la escala; las energías cambian cuadráticamente. En cambio, `T`, `omega`, `gamma` y la `k` dinámica calculada con masa y período no cambian al modificar exclusivamente la escala espacial.
+
+Estas diferencias son consecuencias de utilizar calibraciones espaciales distintas, no errores del agente. Tampoco deben interpretarse como validación de una calibración frente a la otra.
+
+## 3. Referencia temporal (FPS)
+
+El análisis vigente utiliza **120 FPS declarados por el archivo**, con `σ = 0` y estado `declarado_no_verificado` en `resultados.json`. El código dispone de una rutina para medir FPS con un LED filmado (`fps_real_con_led`) y de un argumento `--fps-real`, pero ninguna de esas vías se usó en la corrida de R2-P3.
+
+El análisis del Grupo 8 declaró 60 FPS. La diferencia entre 120 y 60 FPS queda registrada, sin que se haya investigado ni resuelto en esta actualización. La verificación se consultará mañana mediante una referencia temporal externa.
+
+Hasta que exista esa referencia:
+
+- no se presentan los FPS como verificados experimentalmente;
+- no se cambia el FPS usado en el análisis vigente;
+- no se recalculan el período, la frecuencia, la constante elástica ni ninguna otra magnitud;
+- se distingue claramente entre FPS declarado por el archivo y FPS experimentalmente verificado.
+
+La verificación temporal sigue pendiente y este documento se actualizará cuando se disponga de esa información.
+
+## 4. Comparación preliminar Grupo 4–Grupo 8
+
+La comparación de R2-P3 es **preliminar**. La coincidencia en período y en constante elástica dinámica es favorable, pero no constituye una validación independiente: ambos análisis trabajan sobre datos del mismo experimento y las definiciones de amplitud, amortiguamiento e incertidumbre no son idénticas.
+
+| Magnitud | Grupo 4 (análisis vigente) | Grupo 8 (referencia) | Situación |
+|---|---:|---:|---|
+| Período `T` | 0,814780 ± 0,000080 s | 0,815222 s | Diferencia ≈−0,054 %. Acuerdo favorable. |
+| Frecuencia angular | 7,71151 ± 0,00076 rad/s | 7,70733 rad/s (`ω_d`) | Diferencia ≈+0,054 %. |
+| Constante elástica `k` | 6,4121745 ± 0,0014045 N/m | 6,4052177 ± 0,1512093 N/m | `Δk = 0,0069568 N/m`; `0,1086 %` respecto del Grupo 8; `z ≈ 0,046`. Numéricamente compatible; no validación independiente. |
+| Amplitud | `A = 0,0206069 ± 0,000070 m` (coeficiente de la envolvente del ajuste global; envolvente `A·exp(−γ·t)`, escala de regla) | Media de nueve ciclos `0,0189249 m`; `A_ref = 0,0192085 m` en `t₀ = 0,9425 s`; cálculo `(y_max−y_min)/2` | No son estimadores idénticos: no comparar `A` del ajuste global directamente con el promedio por ciclos como si fuera la misma magnitud. |
+| Amortiguamiento | `γ = 0,00515392 ± 0,000623 s⁻¹` (covarianza del ajuste) | `β = 0,0045919 ± 0,001173 s⁻¹` (regresión de `ln(A/A_ref)`) | Diferencia `≈0,000562 s⁻¹`; `u_combinada ≈ 0,001328 s⁻¹`; `z ≈ 0,42`. Mismo papel físico en el modelo ideal, pero métodos e incertidumbres distintos. |
+| Energías | `Ec_max = 0,001392 J`, `Ep_max = 0,001375 J`, `Et` media `= 0,0013079 J`, `ΔEt = −6,83×10⁻⁵ J` | No disponibles con definición equivalente | No se comparan numéricamente. |
+
+Las energías del Grupo 4 están calculadas con la calibración de la regla y con la sistemática común de escala propagada; pueden diferir de las del Grupo 8 por la calibración espacial y por la definición de energía elástica.
+
+La amplitud del Grupo 4, `A = 0,0206069 ± 0,000070 m`, es el coeficiente de la envolvente del ajuste global; la envolvente del modelo es `A·exp(−γ·t)`, con `γ = 0,00515392 ± 0,000623 s⁻¹`, y su incertidumbre corresponde a la covarianza del ajuste. La amplitud del Grupo 8 se calcula como `(y_max−y_min)/2` en cada ciclo completo; el promedio de nueve ciclos es `0,0189249 m` y la amplitud de referencia en `t₀ = 0,9425 s` es `0,0192085 m`. El Grupo 8 no cuenta con un ajuste físico equivalente ni con incertidumbre propagada para esas amplitudes. No son estimadores idénticos y no debe compararse `A` del ajuste global directamente con el promedio por ciclos como si fueran la misma magnitud.
+
+En cuanto al amortiguamiento, `γ` del Grupo 4 (`0,00515392 s⁻¹`) y `β` del Grupo 8 (`0,0045919 s⁻¹`) representan el mismo papel físico en el modelo ideal de amortiguamiento viscoso lineal. La diferencia es `≈0,000562 s⁻¹`, la incertidumbre combinada es `≈0,001328 s⁻¹` y `z ≈ 0,42`. Sin embargo, los métodos de estimación y las incertidumbres son diferentes: `γ` procede de la covarianza del ajuste global y `β` de una regresión de `ln(A/A_ref)` sobre amplitudes por ciclo. No se afirma equivalencia metodológica demostrada.
+
+La comparación de `k` es numéricamente compatible: `6,4121745 ± 0,0014045 N/m` para el Grupo 4 frente a `6,4052177 ± 0,1512093 N/m` para el Grupo 8, con diferencia absoluta `0,0069568 N/m`, diferencia relativa `0,1086 %` respecto del Grupo 8 y `z ≈ 0,046` usando las incertidumbres estándar declaradas. No constituye una validación independiente: ambos análisis corresponden al mismo experimento R2-P3 y comparten masas y convenciones físicas, aunque difieren en tracking, estimación del período y base temporal declarada. Además, las incertidumbres no provienen de modelos equivalentes: la del Grupo 4 combina masa y covarianza del ajuste, mientras que la del Grupo 8 incorpora un margen uniforme de un fotograma a 60 FPS declarados.
+
+Debe distinguirse claramente entre:
+
+- **Resultados propios del Grupo 4:** los del análisis R2-P3 vigente del agente.
+- **Resultados de referencia del Grupo 8:** los documentados en `analisis R2P3 + justificaciones.zip`.
+- **Diferencias metodológicas:** escala espacial, definición de amplitud, definición de amortiguamiento y tratamiento de incertidumbres.
+- **Cuestiones pendientes de validación:** FPS reales, repeticiones, medición estática, instante de liberación y trazabilidad de las incertezas de calibración.
+
+No se sustituyen resultados de un grupo por los del otro.
+
+## 5. Pasos que seguiría para mejorarlo
+
+El orden de las mejoras sigue priorizando primero lo que afecta a todos los resultados, con la salvedad de que la consulta de FPS está pendiente de una referencia temporal externa que se obtendrá mañana. No debe presentarse como una tarea que se ejecutará ahora y no se modificará el análisis vigente hasta contar con esa referencia.
+
+**Etapa 1. Consulta pendiente de la referencia temporal externa (FPS)**
+Sigue siendo la primera prioridad técnica, pero su ejecución está pendiente para mañana. El sistema toma hoy los FPS declarados por el archivo; solo cuando se disponga de la referencia temporal externa se determinará si representan la frecuencia real de captura y su incerteza. Hasta entonces no se investiga ni modifica FPS y no se cambia el análisis vigente. Resultado esperado: una referencia temporal confiable para los cálculos dependientes del tiempo.
+
+**Etapa 2. Realizar múltiples repeticiones del experimento**
+Una vez que la referencia temporal sea confiable, realizar entre 5 y 10 grabaciones con la misma masa, resorte, cámara y procedimiento de liberación. Comparar especialmente período, `k` y amortiguamiento, y evaluar si las diferencias son compatibles con las incertidumbres.
+
+**Etapa 3. Validar los resultados dinámicos con mediciones estáticas**
+Medir posición sin carga y elongaciones con masas conocidas, calcular `k` estático y contrastarlo con el dinámico. Comparar también la elongación estática medida con la posición de equilibrio calculada.
+
+**Etapa 4. Mejorar la detección del instante de liberación**
+Revisar el recorte automático —en la corrida vigente la oscilación ya estaba presente desde el primer cuadro— y evaluar alternativas con corrección manual cuando sea necesario.
+
+**Etapa 5. Auditar las incertidumbres experimentales**
+Revisar FPS y tiempo, calibración espacial, error de detección, masas, variabilidad entre repeticiones y errores sistemáticos del procedimiento, distinguiendo incertidumbres estadísticas y sistemáticas.
+
+**Etapa 6. Mejorar los informes y la interpretación de resultados**
+Incluir comparación entre repeticiones, comparación estática vs dinámica, identificación de resultados dudosos, advertencias sobre datos no verificados, gráficos comparativos, resumen de fuentes de incertidumbre y una conclusión que distinga resultados aceptables, dudosos y análisis que requieren repetición.
+
+## 6. Orden de trabajo recomendado
+
+1. Consultar mañana la referencia temporal externa para FPS; no se ejecuta ahora y no se altera el análisis vigente hasta contar con esa referencia.
+2. Realizar nuevas repeticiones con condiciones controladas.
+3. Validar mediante un experimento estático independiente.
+4. Mejorar y documentar la detección de la liberación.
+5. Revisar el modelo de incertidumbres, incluida la procedencia de `σ_s`.
+6. Mejorar los informes con comparaciones, advertencias y conclusiones más completas.
+
+Las etapas 2 a 6 dependen de la referencia temporal cuya consulta queda pendiente para mañana, para que las conclusiones no se basen en un valor de tiempo no verificado.
+
+## 7. Conclusión general
+
+El análisis vigente del agente para el Grupo 4 es el contenido en `resultados_resorte (1).zip` y es aceptable según los criterios internos, con trazabilidad documental parcial: la longitud y la distancia de la regla están registradas, pero el origen de `σ_L` sigue pendiente. Su calibración espacial principal es la de la regla visible en el video —39 cm y 841,06 px, equivalente a 2156,56 px/m—, y debe seguir procediendo de esa medición y no de una constante del código. La escala del Grupo 8, basada en el recipiente de 13,425 cm y equivalente a ≈2262,44 px/m, se conserva como referencia independiente para la comparación.
+
+La diferencia del ≈4,9 % entre ambas escalas explica diferencias esperables en posiciones, amplitudes y energías, pero no afecta al período, la frecuencia ni a la constante elástica dinámica calculada con masa y período. No se modifica ningún resultado para forzar coincidencias entre grupos.
+
+El principal desafío sigue siendo demostrar que los datos y los resultados representan correctamente el fenómeno físico. El próximo paso es la verificación temporal pendiente; después vendrán las repeticiones, la validación estática y la revisión de incertidumbres. Hasta entonces, la comparación con el Grupo 8 se mantiene como preliminar.
