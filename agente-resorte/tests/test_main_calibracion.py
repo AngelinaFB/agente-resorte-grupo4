@@ -12,6 +12,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 import calibracion  # noqa: E402
+import app  # noqa: E402
 import main  # noqa: E402
 from ajuste import cantidades, energias, k_estatico  # noqa: E402
 
@@ -290,6 +291,130 @@ class CalibracionEnPipelineTests(unittest.TestCase):
             source = (RAIZ / nombre).read_text(encoding="utf-8")
             self.assertNotIn("2262", source, nombre)
             self.assertNotIn("21.5656", source, nombre)
+
+
+class EtiquetasPersistenciaTests(unittest.TestCase):
+    def _escala_etiquetas(self):
+        datos = calibracion.longitud_desde_etiquetas(
+            55.0, 100.0, "cm", sigma_longitud=0.1
+        )
+        return calibracion.escala_desde_etiquetas(
+            (0, 0), (800, 0), datos, sigma_punto_px=1.0,
+            ancho_px=1920, alto_px=1080,
+        )
+
+    def test_json_escala_incluye_etiquetas_y_m_por_px(self):
+        escala = self._escala_etiquetas()
+        salida = main.json_escala(escala, None)
+        self.assertEqual(salida["etiquetas_regla"]["etiqueta1"], 55.0)
+        self.assertEqual(salida["etiquetas_regla"]["etiqueta2"], 100.0)
+        self.assertEqual(salida["etiquetas_regla"]["unidad"], "cm")
+        self.assertAlmostEqual(salida["etiquetas_regla"]["diferencia"], 45.0)
+        self.assertIn("longitud total", salida["etiquetas_regla"]["sigma_metodo"])
+        self.assertIsNotNone(salida["m_por_px"])
+        self.assertGreater(salida["sigma_m_por_px"], 0.0)
+
+    def test_informe_calibracion_muestra_etiquetas_y_m_por_px(self):
+        escala = self._escala_etiquetas()
+        texto = "\n".join(main.lineas_calibracion_md(escala, None))
+        self.assertIn("Etiquetas de la regla", texto)
+        self.assertIn("55.0 y 100.0 cm", texto)
+        self.assertIn("m/px", texto)
+
+    def test_float_opcional_distingue_vacio_invalido_y_finito(self):
+        self.assertIsNone(app._float_opcional("  "))
+        self.assertEqual(app._float_opcional("12,5"), 12.5)
+        for valor in ("abc", "NaN", "inf", "-inf"):
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                app._float_opcional(valor)
+
+    def test_cambios_de_datos_de_calibracion_cambian_la_firma(self):
+        video = SimpleNamespace(file_id="R2P3", name="video.mp4", size=100, type="video/mp4")
+        estado = {
+            "videos_experimento": [video],
+            "puntos_regla_R2P3": [{"x": 100, "y": 200}, {"x": 900, "y": 200}],
+            "longitud_regla_chat_m": 0.3,
+            "sigma_longitud_regla_chat_m": 0.001,
+            "longitud_unidad_chat": "cm",
+            "sigma_click_calibracion_chat": 1.0,
+            "usar_referencia_calibracion_chat": True,
+            "escala_referencia_chat_texto": "2000",
+            "sigma_escala_referencia_chat_texto": "10",
+            "etiqueta1_regla_chat_texto": "0",
+            "etiqueta2_regla_chat_texto": "30",
+            "unidad_etiquetas_regla_chat": "cm",
+            "sigma_longitud_modo_chat": "Incerteza de la longitud total",
+            "sigma_longitud_total_regla_chat_texto": "0.1",
+            "sigma_etiqueta1_regla_chat_texto": "",
+            "sigma_etiqueta2_regla_chat_texto": "",
+            "etiquetas_regla_chat": None,
+        }
+        cambios = (
+            ("etiqueta1_regla_chat_texto", "1"),
+            ("etiqueta2_regla_chat_texto", "31"),
+            ("unidad_etiquetas_regla_chat", "mm"),
+            ("sigma_longitud_modo_chat", "Incertidumbres por etiqueta"),
+            ("sigma_longitud_total_regla_chat_texto", "0.2"),
+            ("sigma_etiqueta1_regla_chat_texto", "0.01"),
+            ("sigma_etiqueta2_regla_chat_texto", "0.01"),
+            ("escala_referencia_chat_texto", "2100"),
+            ("sigma_escala_referencia_chat_texto", "11"),
+            ("sigma_click_calibracion_chat", 2.0),
+            ("puntos_regla_R2P3", [{"x": 101, "y": 200}, {"x": 900, "y": 200}]),
+            ("longitud_regla_chat_m", 0.31),
+            ("sigma_longitud_regla_chat_m", 0.002),
+        )
+        with patch.object(app.st, "session_state", estado):
+            firma = app._firma_calibracion_datos_chat([video])
+            for clave, valor in cambios:
+                with self.subTest(cambio=clave):
+                    original = estado.get(clave)
+                    estado[clave] = valor
+                    self.assertNotEqual(firma, app._firma_calibracion_datos_chat([video]))
+                    if original is None:
+                        estado.pop(clave, None)
+                    else:
+                        estado[clave] = original
+            otro_video = SimpleNamespace(
+                file_id="otro", name="otro.mp4", size=200, type="video/mp4"
+            )
+            self.assertNotEqual(firma, app._firma_calibracion_datos_chat([otro_video]))
+
+    def test_advertencia_de_marcas_se_conserva_sin_duplicarse_en_reportes(self):
+        datos = calibracion.longitud_desde_etiquetas(
+            0.0, 1.0, "cm", sigma_longitud=0.01
+        )
+        escala = calibracion.escala_desde_etiquetas(
+            (0, 0), (50, 0), datos, sigma_punto_px=1.0,
+            ancho_px=1920, alto_px=1080,
+        )
+        salida_json = main.json_escala(escala, None)
+        aviso = escala.metadatos["advertencias_etiquetas"][0]
+        self.assertIn(aviso, salida_json["advertencias_etiquetas"])
+        markdown = "\n".join(main.lineas_calibracion_md(escala, None))
+        self.assertEqual(markdown.count(aviso), 1)
+
+    def test_json_entrada_usuario_incluye_etiquetas(self):
+        escala = self._escala_etiquetas()
+        args = SimpleNamespace(
+            masa=0.075, sigma_masa=0.001,
+            masa_resorte=0.005, sigma_masa_resorte=0.001,
+            fps_sigma=0.0, longitud_unidad="cm",
+        )
+        salida = main.json_entrada_usuario(args, escala)
+        self.assertIsNotNone(salida["regla"]["etiquetas"])
+        self.assertEqual(salida["regla"]["etiquetas"]["unidad"], "cm")
+        self.assertEqual(salida["regla"]["etiquetas"]["etiqueta1"], 55.0)
+
+    def test_informe_entrada_usuario_muestra_etiquetas(self):
+        escala = self._escala_etiquetas()
+        args = SimpleNamespace(
+            masa=0.075, sigma_masa=0.001,
+            masa_resorte=0.005, sigma_masa_resorte=0.001,
+            fps_sigma=0.0, longitud_unidad="cm",
+        )
+        texto = "\n".join(main.lineas_entrada_usuario_md(args, escala))
+        self.assertIn("Etiquetas de la regla", texto)
 
 
 if __name__ == "__main__":

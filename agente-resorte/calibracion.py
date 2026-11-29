@@ -12,6 +12,8 @@ ADVERTENCIA_SIGMA_CLICK_PX = 2.0
 MIN_DIMENSION_CUADRO_M = 0.02
 MAX_DIMENSION_CUADRO_M = 20.0
 
+UNIDADES_LONGITUD = {"m": 1.0, "cm": 0.01, "mm": 0.001}
+
 
 def _es_finito(valor):
     try:
@@ -117,6 +119,100 @@ def comparar_escala_referencia(valor, sigma, referencia, sigma_referencia=None):
     }
 
 
+def a_metros_valor(valor, unidad):
+    """Convierte un valor con su unidad (m, cm o mm) a metros."""
+    if unidad not in UNIDADES_LONGITUD:
+        raise ValueError(f"unidad no soportada: {unidad!r}; use m, cm o mm")
+    if not _es_finito(valor):
+        raise ValueError("el valor debe ser un número finito")
+    return float(valor) * UNIDADES_LONGITUD[unidad]
+
+
+def longitud_desde_etiquetas(etiqueta1, etiqueta2, unidad,
+                             sigma_etiqueta1=None, sigma_etiqueta2=None,
+                             sigma_longitud=None):
+    """Convierte dos etiquetas visibles de la regla en longitud e incerteza (m).
+
+    - Diferencia firmada (etiqueta2 − etiqueta1) en la unidad original y
+      longitud en metros como valor absoluto de esa diferencia.
+    - Incerteza: se usa la de la longitud total si se dio; si no, se combinan en
+      cuadratura las de ambas etiquetas (se asumen independientes). Nunca se
+      duplican contribuciones y no se inventa ningún valor.
+    """
+    if unidad not in UNIDADES_LONGITUD:
+        raise ValueError(f"unidad no soportada: {unidad!r}; use m, cm o mm")
+    for nombre, valor in (("etiqueta1", etiqueta1), ("etiqueta2", etiqueta2)):
+        if not _es_finito(valor):
+            raise ValueError(f"la {nombre} debe ser un número finito")
+    e1, e2 = float(etiqueta1), float(etiqueta2)
+    factor = UNIDADES_LONGITUD[unidad]
+    diferencia = e2 - e1
+    longitud_m = abs(diferencia) * factor
+    if longitud_m <= 0:
+        raise ValueError("las dos etiquetas deben ser distintas (longitud positiva)")
+
+    if sigma_longitud is not None:
+        if not _es_finito(sigma_longitud) or float(sigma_longitud) <= 0:
+            raise ValueError("la incerteza de la longitud debe ser positiva")
+        sigma_m = float(sigma_longitud) * factor
+        metodo = "incerteza de la longitud total ingresada"
+        sigma_e1 = sigma_e2 = None
+    else:
+        if sigma_etiqueta1 is None and sigma_etiqueta2 is None:
+            raise ValueError(
+                "falta la incerteza: ingresá la de la longitud total o las de "
+                "ambas etiquetas (no se inventan valores)"
+            )
+        if sigma_etiqueta1 is None or sigma_etiqueta2 is None:
+            raise ValueError("completá las incertidumbres de ambas etiquetas")
+        for nombre, valor in (("sigma_etiqueta1", sigma_etiqueta1),
+                              ("sigma_etiqueta2", sigma_etiqueta2)):
+            if not _es_finito(valor) or float(valor) <= 0:
+                raise ValueError(f"la {nombre} debe ser positiva")
+        s1 = float(sigma_etiqueta1) * factor
+        s2 = float(sigma_etiqueta2) * factor
+        sigma_m = math.hypot(s1, s2)
+        metodo = "incertidumbres por etiqueta combinadas en cuadratura (independientes)"
+        sigma_e1, sigma_e2 = float(sigma_etiqueta1), float(sigma_etiqueta2)
+
+    return {
+        "etiqueta1": e1,
+        "etiqueta2": e2,
+        "unidad": unidad,
+        "diferencia": diferencia,
+        "diferencia_m": diferencia * factor,
+        "longitud_m": longitud_m,
+        "sigma_longitud_m": sigma_m,
+        "sigma_metodo": metodo,
+        "sigma_etiqueta1": sigma_e1,
+        "sigma_etiqueta2": sigma_e2,
+    }
+
+
+def efecto_marcas_proximas(distancia_px, sigma_punto_px=1.0):
+    """Explica el efecto de marcas próximas sobre la incerteza de la escala."""
+    if distancia_px is None:
+        return None
+    if not _es_finito(distancia_px) or float(distancia_px) <= 0:
+        raise ValueError("la distancia entre marcas debe ser finita y positiva")
+    if (float(distancia_px) < MIN_DISTANCIA_CLIC_PX
+            or float(distancia_px) >= ADVERTENCIA_DISTANCIA_CLIC_PX):
+        return None
+    distancia_px = float(distancia_px)
+    sigma_punto_px = (
+        float(sigma_punto_px)
+        if _es_finito(sigma_punto_px) and float(sigma_punto_px) > 0
+        else 1.0
+    )
+    sigma_relativa = math.sqrt(2.0) * sigma_punto_px / distancia_px
+    return (
+        f"Las marcas están a {distancia_px:.1f} px, por debajo del mínimo recomendado "
+        f"de {ADVERTENCIA_DISTANCIA_CLIC_PX:.0f} px. El marcado aporta ~"
+        f"{100.0 * sigma_relativa:.1f} % a la incerteza relativa de la escala "
+        f"(σ_s/s ≈ √2·σ_px/d); separá más las marcas para reducirla."
+    )
+
+
 def validar_calibracion(p1=None, p2=None, largo_m=None, sigma_largo_m=None,
                         sigma_punto_px=None, valor=None, sigma=None,
                         ancho_px=None, alto_px=None, confirmar_advertencias=False):
@@ -156,10 +252,7 @@ def validar_calibracion(p1=None, p2=None, largo_m=None, sigma_largo_m=None,
                     f"{MIN_DISTANCIA_CLIC_PX:.0f} px"
                 )
             elif distancia_px < ADVERTENCIA_DISTANCIA_CLIC_PX:
-                advertencias.append(
-                    f"los clics están a {distancia_px:.1f} px; conviene usar una regla que "
-                    f"ocupe al menos {ADVERTENCIA_DISTANCIA_CLIC_PX:.0f} px"
-                )
+                advertencias.append(efecto_marcas_proximas(distancia_px, sigma_punto_px))
 
         if not _es_finito(sigma_punto_px) or float(sigma_punto_px) <= 0:
             errores.append("falta una incerteza positiva del marcado de puntos (px)")
@@ -328,6 +421,35 @@ def escala_desde_valor(valor, sigma, origen="--px-por-m", ancho_px=None,
         "valor_predeterminado_usado": False,
     }
     return EscalaCalibracion(valor, sigma, metadatos)
+
+
+def escala_desde_etiquetas(p1, p2, datos_etiquetas, sigma_punto_px=1.0,
+                           ancho_px=None, alto_px=None,
+                           confirmar_advertencias=False,
+                           origen="regla marcada con clics",
+                           escala_referencia=None, sigma_referencia=None):
+    """Escala a partir de dos etiquetas de la regla, con trazabilidad completa.
+
+    Reutiliza escala_px_por_m para el cálculo y la validación, y anota en los
+    metadatos las etiquetas, la diferencia, el método de incerteza y m/px.
+    """
+    longitud_m = datos_etiquetas["longitud_m"]
+    sigma_longitud_m = datos_etiquetas["sigma_longitud_m"]
+    escala = escala_px_por_m(
+        p1, p2, longitud_m, sigma_largo_m=sigma_longitud_m,
+        sigma_punto_px=sigma_punto_px, ancho_px=ancho_px, alto_px=alto_px,
+        confirmar_advertencias=confirmar_advertencias, origen=origen,
+        escala_referencia=escala_referencia, sigma_referencia=sigma_referencia,
+    )
+    escala.metadatos["etiquetas"] = dict(datos_etiquetas)
+    valor, sigma = escala[0], escala[1]
+    if valor > 0:
+        escala.metadatos["m_por_px"] = 1.0 / valor
+        escala.metadatos["sigma_m_por_px"] = sigma / (valor * valor)
+    aviso = efecto_marcas_proximas(escala.metadatos.get("distancia_px"), sigma_punto_px)
+    if aviso:
+        escala.metadatos["advertencias_etiquetas"] = [aviso]
+    return escala
 
 
 def fps_real_con_led(video, roi=None, f_led_hz=None):

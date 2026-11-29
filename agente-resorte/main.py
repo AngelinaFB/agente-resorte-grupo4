@@ -71,6 +71,10 @@ def json_escala(escala, a=None):
         "sigma_longitud_regla_m": metadatos.get("sigma_longitud_m"),
         "sigma_punto_px": metadatos.get("sigma_punto_px"),
         "sigma_distancia_px": metadatos.get("sigma_distancia_px"),
+        "etiquetas_regla": metadatos.get("etiquetas"),
+        "m_por_px": metadatos.get("m_por_px"),
+        "sigma_m_por_px": metadatos.get("sigma_m_por_px"),
+        "advertencias_etiquetas": list(metadatos.get("advertencias_etiquetas") or []),
         "incerteza_relativa": validacion.get("incerteza_relativa"),
         "validacion": validacion,
         "comparacion_referencia": metadatos.get("escala_referencia"),
@@ -139,8 +143,25 @@ def lineas_calibracion_md(escala, a=None):
             f"{metadatos.get('sigma_longitud_m')} m**.",
             f"- Incerteza del marcado por clic: **{metadatos.get('sigma_punto_px')} px**.",
         ]
+    etiquetas = metadatos.get("etiquetas")
+    if etiquetas:
+        lineas += [
+            f"- Etiquetas de la regla: {etiquetas.get('etiqueta1')} y "
+            f"{etiquetas.get('etiqueta2')} {etiquetas.get('unidad')}; "
+            f"diferencia = {etiquetas.get('diferencia')} {etiquetas.get('unidad')} "
+            f"= {etiquetas.get('diferencia_m')} m.",
+            f"- Incerteza de la longitud: {etiquetas.get('sigma_longitud_m')} m "
+            f"({etiquetas.get('sigma_metodo')}).",
+        ]
+    if metadatos.get("m_por_px") is not None:
+        lineas.append(
+            f"- Escala inversa: **{metadatos.get('m_por_px')} ± "
+            f"{metadatos.get('sigma_m_por_px')} m/px**."
+        )
+    avisos_etiquetas = list(metadatos.get("advertencias_etiquetas") or [])
     lineas.append(f"- Estado de validación: **{validacion.get('estado', 'no informado')}**.")
-    for aviso in validacion.get("advertencias") or []:
+    avisos_validacion = list(validacion.get("advertencias") or [])
+    for aviso in dict.fromkeys(avisos_etiquetas + avisos_validacion):
         lineas.append(f"- **ADVERTENCIA de calibración:** {aviso}.")
     for error in validacion.get("errores") or []:
         lineas.append(f"- **ERROR de calibración:** {error}.")
@@ -214,6 +235,7 @@ def json_entrada_usuario(a, escala=None):
             "puntos_px": puntos_regla,
             "longitud_real_m": getattr(a, "regla_m", None) or metadatos_escala.get("longitud_m"),
             "unidad_ingresada": getattr(a, "longitud_unidad", None),
+            "etiquetas": metadatos_escala.get("etiquetas"),
             "sigma_longitud_m": getattr(a, "sigma_regla_m", None) or metadatos_escala.get("sigma_longitud_m"),
             "sigma_clic_px": getattr(a, "sigma_click_px", None) or metadatos_escala.get("sigma_punto_px"),
         },
@@ -262,6 +284,15 @@ def lineas_entrada_usuario_md(a, escala=None):
         f"{regla['longitud_real_m']} m (unidad ingresada: {regla['unidad_ingresada']}); "
         f"σ_longitud {regla['sigma_longitud_m']} m; σ_clic {regla['sigma_clic_px']} px."
     )
+    if regla.get("etiquetas"):
+        etiquetas_regla = regla["etiquetas"]
+        lineas.append(
+            f"- Etiquetas de la regla: {etiquetas_regla.get('etiqueta1')} y "
+            f"{etiquetas_regla.get('etiqueta2')} {etiquetas_regla.get('unidad')} "
+            f"(diferencia {etiquetas_regla.get('diferencia')}); "
+            f"incerteza {etiquetas_regla.get('sigma_longitud_m')} m "
+            f"({etiquetas_regla.get('sigma_metodo')})."
+        )
     if datos["escala"]:
         lineas.append(
             f"- Escala calculada: {datos['escala']['valor']:.6g} ± {datos['escala']['sigma']:.6g} px/m; "
