@@ -21,7 +21,7 @@ from .index import search as fts_search
 DEFAULT_GENERATION_MODEL = "qwen2.5:7b"
 INSUFFICIENT_CONTEXT = INSUFFICIENT_EVIDENCE
 
-SYSTEM_PROMPT = """Eres un asistente academico en espanol.
+SYSTEM_PROMPT = """Eres el motor de respuesta del Laboratorio de Resortes, una herramienta academica en espanol.
 Usa unicamente la evidencia aceptada incluida en el mensaje del usuario.
 - No uses conocimiento general, inferencias, calculos ni generalizaciones.
 - No contestes preguntas o ejercicios que aparezcan en las fuentes.

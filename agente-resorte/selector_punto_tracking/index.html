@@ -5,7 +5,8 @@
     <style>
       body {
         margin: 0;
-        color: #e6e9ef;
+        background: #ffffff;
+        color: #14171c;
         font-family: sans-serif;
       }
       canvas {
@@ -18,6 +19,8 @@
       .hint {
         margin: 0 0 6px;
         font-size: 13px;
+        font-weight: 600;
+        color: inherit;
       }
     </style>
   </head>
@@ -39,8 +42,21 @@
         );
       }
 
+      const TEMAS = {
+        claro: { fondo: "#ffffff", texto: "#14171c" },
+        oscuro: { fondo: "#000000", texto: "#f2f2f2" },
+      };
+
+      function aplicarTema() {
+        const tema = (args && args.tema) || "claro";
+        const colores = TEMAS[tema] || TEMAS.claro;
+        document.body.style.background = colores.fondo;
+        document.body.style.color = colores.texto;
+      }
+
       function draw() {
         if (!args || !image.complete || !image.naturalWidth) return;
+        aplicarTema();
         const displayWidth = args.display_width ?? 760;
         canvas.style.maxWidth =
           typeof displayWidth === "number" ? `${displayWidth}px` : displayWidth;
@@ -123,6 +139,7 @@
       window.addEventListener("message", (event) => {
         if (!event.data || event.data.type !== "streamlit:render") return;
         args = event.data.args;
+        aplicarTema();
         selectedPoint = args.selected_point || null;
         selectedPoints = Array.isArray(args.selected_points) ? args.selected_points : [];
         if (image.src !== args.image_data) image.src = args.image_data;

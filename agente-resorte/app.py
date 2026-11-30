@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import streamlit as st
 
-st.set_page_config(page_title="Análisis de resorte", page_icon="🌀", layout="wide")
+st.set_page_config(page_title="Laboratorio de Resortes", page_icon="R", layout="wide")
 with st.spinner("Cargando herramientas del analizador…", show_time=True):
     import cv2
     import numpy as np
@@ -34,6 +34,75 @@ seleccionar_punto_tracking = components.declare_component(
 )
 
 st.session_state.setdefault("analisis_ocupado", False)
+st.session_state.setdefault("tema_interfaz", "claro")
+
+_PALETA_INTERFAZ = {
+    "claro": {
+        "app-bg": "#f6f7f9",
+        "app-surface": "#ffffff",
+        "app-surface-2": "#eef1f5",
+        "app-fg": "#14171c",
+        "app-muted": "#46505c",
+        "app-border": "#d9dee6",
+        "app-border-strong": "#9aa5b3",
+        "app-accent": "#0f5c6b",
+        "app-accent-ink": "#ffffff",
+        "app-ok": "#1f7a4d",
+        "app-danger": "#a3342b",
+        "background-color": "#f6f7f9",
+        "secondary-background-color": "#eef1f5",
+        "text-color": "#14171c",
+        "border-color": "#d9dee6",
+        "primary-color": "#0f5c6b",
+    },
+    "oscuro": {
+        "app-bg": "#000000",
+        "app-surface": "#080808",
+        "app-surface-2": "#141414",
+        "app-fg": "#f2f2f2",
+        "app-muted": "#b8b8b8",
+        "app-border": "#262626",
+        "app-border-strong": "#4a4a4a",
+        "app-accent": "#4fd1c5",
+        "app-accent-ink": "#001014",
+        "app-ok": "#5bd39a",
+        "app-danger": "#ff8a80",
+        "background-color": "#000000",
+        "secondary-background-color": "#141414",
+        "text-color": "#f2f2f2",
+        "border-color": "#262626",
+        "primary-color": "#4fd1c5",
+    },
+}
+
+
+def _variables_tema_interfaz(tema):
+    paleta = _PALETA_INTERFAZ.get(tema, _PALETA_INTERFAZ["claro"])
+    return "\n".join(
+        f"--{clave}: {valor} !important;" for clave, valor in paleta.items()
+    )
+
+
+def _estilos_tema_interfaz(tema):
+    variables = _variables_tema_interfaz(tema)
+    return f"<style>:root, body, .stApp {{{variables}}}</style>"
+
+
+def _inyectar_tema_interfaz():
+    tema = st.session_state.get("tema_interfaz", "claro")
+    st.markdown(_estilos_tema_interfaz(tema), unsafe_allow_html=True)
+
+
+_inyectar_tema_interfaz()
+
+AVATAR_LABORATORIO = ":material/science:"
+
+BIENVENIDA_CHAT = (
+    "Laboratorio de Resortes analiza videos de resortes y responde sobre física mecánica y la "
+    "bibliografía de la cátedra. Adjuntá uno o varios videos en el cuadro de mensaje; "
+    "si faltan datos los pediré en este hilo y el análisis se abrirá en el panel "
+    "correspondiente."
+)
 
 
 claves_anteriores = {
@@ -152,6 +221,7 @@ def _mostrar_selector_ampliado():
         selected_points=ampliacion["selected_points"],
         selected_point=ampliacion["selected_point"],
         display_width=1100,
+        tema=st.session_state.get("tema_interfaz", "claro"),
         key=ampliacion["component_key"],
     )
     clave_estado = ampliacion["state_key"]
@@ -426,7 +496,7 @@ def _estado_preparacion_chat(videos_actuales):
     """Devuelve los requisitos de análisis que aún no están listos en la interfaz."""
     pendientes = []
     if not videos_actuales:
-        return ["Adjuntá al menos un video con el botón ➕ del chat."]
+        return ["Adjuntá al menos un video en el cuadro de mensaje."]
 
     puntos_regla = st.session_state.get(
         f"puntos_regla_{videos_actuales[0].file_id}", []
@@ -874,7 +944,7 @@ def _respuesta_social_chat(mensaje):
     }
     cortesias = {"gracias", "muchas gracias", "ok", "dale", "listo", "genial"}
     if texto in saludos:
-        return "¡Hola! Soy un asistente de **física mecánica** y análisis de videos de resortes. ¿Qué necesitás?"
+        return "¡Hola! **Laboratorio de Resortes** trabaja con **física mecánica** y análisis de videos de resortes. ¿Qué necesitás?"
     if texto in cortesias:
         return "¡De nada! Puedo ayudarte con **física mecánica** o con el análisis de tus videos."
     return None
@@ -1382,7 +1452,7 @@ if not st.session_state.get("interfaz_cargada", False):
                 justify-content: center;
                 overflow-y: auto;
                 padding: 2rem;
-                background: var(--background-color);
+                background: var(--app-bg);
             }
             .resorte-skeleton-layout {
                 display: grid !important;
@@ -1401,8 +1471,8 @@ if not st.session_state.get("interfaz_cargada", False):
             .resorte-skeleton-block,
             .resorte-skeleton-box,
             .resorte-skeleton-input {
-                background: var(--secondary-background-color);
-                border: 1px solid var(--border-color);
+                background: var(--app-surface-2);
+                border: 1px solid var(--app-border);
                 border-radius: 0.55rem;
                 animation: resorte-pulse 1.25s ease-in-out infinite alternate;
             }
@@ -1471,12 +1541,8 @@ if not st.session_state.get("interfaz_cargada", False):
 
 @st.fragment
 def mostrar_chat():
-    bienvenida_chat = (
-        "Hola. Podés adjuntar uno o varios videos con el botón **➕** y preguntarme sobre "
-        "física mecánica o la bibliografía de la cátedra. Cuando reciba un video te "
-        "pido los datos obligatorios y abro sola el panel para que marques la regla y "
-        "la masa. Te devuelvo el análisis en ese mismo panel."
-    )
+    _inyectar_tema_interfaz()
+    bienvenida_chat = BIENVENIDA_CHAT
     st.session_state.setdefault(
         "conversacion_analisis",
         [{
@@ -1494,10 +1560,38 @@ def mostrar_chat():
         indice_preguntas = st.empty()
     with chat_columna:
         pila_chat.enter_context(st.container(border=True, key="chat_panel"))
-        st.title("Chat del análisis")
+        columna_marca_chat, columna_titulo_chat, columna_tema_chat = st.columns(
+            [0.6, 7.4, 2], vertical_alignment="center", gap="small"
+        )
+        with columna_marca_chat:
+            st.markdown(
+                '<div class="marca-laboratorio" aria-label="Laboratorio de resortes">LR</div>',
+                unsafe_allow_html=True,
+            )
+        with columna_titulo_chat:
+            st.subheader("Laboratorio de Resortes")
+        with columna_tema_chat:
+            tema_actual = st.session_state.get("tema_interfaz", "claro")
+            columna_claro, columna_oscuro = st.columns(2, gap="xsmall")
+            if columna_claro.button(
+                "Claro",
+                key="tema_claro_chat",
+                type="primary" if tema_actual == "claro" else "secondary",
+                width="stretch",
+            ):
+                st.session_state["tema_interfaz"] = "claro"
+                _inyectar_tema_interfaz()
+            if columna_oscuro.button(
+                "Oscuro",
+                key="tema_oscuro_chat",
+                type="primary" if tema_actual == "oscuro" else "secondary",
+                width="stretch",
+            ):
+                st.session_state["tema_interfaz"] = "oscuro"
+                _inyectar_tema_interfaz()
         st.caption(
-            "Adjuntá tus videos con el botón **➕** del cuadro de mensaje. Te pido los datos "
-            "obligatorios y te devuelvo el análisis; también podés consultar la bibliografía."
+            "Análisis de videos y consultas bibliográficas. Adjuntá videos en el cuadro "
+            "de mensaje o escribí una pregunta."
         )
         historial_chat = st.container(
             height=460,
@@ -1512,7 +1606,8 @@ def mostrar_chat():
                         f'<span id="pregunta-chat-{indice}"></span>',
                         unsafe_allow_html=True,
                     )
-                with st.chat_message(mensaje["role"]):
+                avatar_mensaje = AVATAR_LABORATORIO if mensaje["role"] == "assistant" else None
+                with st.chat_message(mensaje["role"], avatar=avatar_mensaje):
                     if mensaje.get("tipo") == "analisis_en_curso":
                         st.status(mensaje["content"], state="running", expanded=False)
                     else:
@@ -1530,7 +1625,6 @@ def mostrar_chat():
                         if columna_informe.button(
                             etiqueta_informe,
                             key=f"accion_informe_mensaje_{indice}",
-                            icon=":material/article:",
                             width="stretch",
                         ):
                             st.session_state["informe_analisis_abierto"] = (
@@ -1541,7 +1635,6 @@ def mostrar_chat():
                         if columna_calibrar.button(
                             "Volver a calibrar",
                             key=f"accion_calibrar_mensaje_{indice}",
-                            icon=":material/tune:",
                             width="stretch",
                         ):
                             st.session_state["informe_analisis_abierto"] = False
@@ -1615,9 +1708,9 @@ def mostrar_chat():
                         f'<span id="pregunta-chat-{indice_mensaje}"></span>',
                         unsafe_allow_html=True,
                     )
-                    with st.chat_message("user"):
+                    with st.chat_message("user", avatar=None):
                         st.write(mensaje_texto)
-                    with st.chat_message("assistant"):
+                    with st.chat_message("assistant", avatar=AVATAR_LABORATORIO):
                         with st.spinner("Buscando respuesta…"):
                             respuesta = responder_chat_inicial(mensaje_texto)
                         st.write(respuesta)
@@ -1654,7 +1747,190 @@ hay_panel_analisis = bool(
 st.markdown(
     """
     <style>
+    .stApp,
+    [data-testid="stAppViewContainer"],
+    [data-testid="stHeader"] {
+        background: var(--app-bg) !important;
+        color: var(--app-fg) !important;
+    }
+    body {
+        background: var(--app-bg) !important;
+        color: var(--app-fg) !important;
+    }
+    .stMarkdown,
+    .stText,
+    h1, h2, h3, h4, h5, h6,
+    p, li, label,
+    div[data-testid="stMarkdownContainer"],
+    div[data-testid="stWidgetLabel"] {
+        color: var(--app-fg) !important;
+    }
+    .stCaption {
+        color: var(--app-fg) !important;
+    }
+    .marca-laboratorio {
+        display: grid;
+        place-items: center;
+        width: 2.1rem;
+        height: 2.1rem;
+        border-radius: 6px;
+        background: var(--app-accent) !important;
+        color: var(--app-accent-ink) !important;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+    }
+    :is(.st-key-tema_claro_chat, .st-key-tema_oscuro_chat) button {
+        min-height: 2rem !important;
+        padding: 0.2rem 0.35rem !important;
+        font-size: 0.75rem !important;
+    }
+    ::selection {
+        background: var(--app-accent) !important;
+        color: var(--app-accent-ink) !important;
+    }
+    button, input, textarea {
+        font-family: inherit !important;
+        accent-color: var(--app-accent) !important;
+    }
+    div[data-testid="stButton"] button {
+        background: var(--app-surface-2) !important;
+        color: var(--app-fg) !important;
+        border: 1px solid var(--app-border) !important;
+        border-radius: 6px !important;
+        box-shadow: none !important;
+    }
+    div[data-testid="stButton"] button[kind="primary"] {
+        background: var(--app-accent) !important;
+        color: var(--app-accent-ink) !important;
+        border-color: var(--app-accent) !important;
+    }
+    div[data-testid="stButton"] button:hover:not(:disabled) {
+        border-color: var(--app-accent) !important;
+    }
+    div[data-testid="stTextInput"] input,
+    div[data-testid="stNumberInput"] input,
+    div[data-testid="stChatInput"] textarea,
+    textarea {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+    }
+    div[data-testid="stTextInput"] > div,
+    div[data-testid="stNumberInput"] > div,
+    div[data-testid="stSelectbox"] > div,
+    div[data-testid="stChatInput"] {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+        border-radius: 6px !important;
+    }
+    div[data-testid="stChatInput"] textarea::placeholder,
+    div[data-testid="stTextInput"] input::placeholder,
+    div[data-testid="stNumberInput"] input::placeholder {
+        color: var(--app-muted) !important;
+        opacity: 1 !important;
+    }
+    div[data-testid="stChatInput"] button {
+        background: var(--app-accent) !important;
+        color: var(--app-accent-ink) !important;
+        border-color: var(--app-accent) !important;
+    }
+    div[data-testid="stNumberInput"] button {
+        background: var(--app-surface-2) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+    }
+    div[data-testid="stRadio"] label,
+    div[data-testid="stCheckbox"] label,
+    div[data-testid="stToggle"] label,
+    div[data-testid="stSlider"] {
+        color: var(--app-fg) !important;
+    }
+    div[data-testid="stSegmentedControl"] {
+        background: var(--app-surface-2) !important;
+        border: 1px solid var(--app-border) !important;
+        border-radius: 6px !important;
+        padding: 2px !important;
+    }
+    div[data-testid="stSegmentedControl"] [role="radio"],
+    div[data-testid="stSegmentedControl"] button {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border: 1px solid var(--app-border) !important;
+        border-radius: 4px !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stSegmentedControl"] [aria-checked="true"],
+    div[data-testid="stSegmentedControl"] [aria-selected="true"],
+    div[data-testid="stSegmentedControl"] [data-checked="true"] {
+        background: var(--app-accent) !important;
+        color: var(--app-accent-ink) !important;
+        border-color: var(--app-accent) !important;
+    }
+    div[data-testid="stButtonGroup"] {
+        background: var(--app-surface-2) !important;
+        border: 1px solid var(--app-border-strong) !important;
+        border-radius: 6px !important;
+        padding: 2px !important;
+    }
+    div[data-testid="stButtonGroup"] [data-variant="segmented_control"] {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border: 1px solid var(--app-border-strong) !important;
+        border-radius: 4px !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stButtonGroup"] [data-variant="segmented_control"][data-selected] {
+        background: var(--app-accent) !important;
+        color: var(--app-accent-ink) !important;
+        border-color: var(--app-accent) !important;
+    }
+    div[data-testid="stExpander"] details {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border: 1px solid var(--app-border) !important;
+        border-radius: 8px !important;
+    }
+    div[data-testid="stExpander"] summary {
+        color: var(--app-fg) !important;
+    }
+    div[data-testid="stFileUploader"] {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+    }
+    div[data-testid="stChatMessageAvatarUser"] {
+        display: none !important;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) > div:first-child {
+        display: none !important;
+    }
+    div[data-testid="stChatMessage"] {
+        background: transparent !important;
+        border-left: 2px solid var(--app-border) !important;
+        border-radius: 0 !important;
+        padding-left: 0.75rem !important;
+        color: var(--app-fg) !important;
+    }
+    .st-key-chat_panel,
+    .st-key-historial_conversacion_chat,
+    .st-key-herramientas_calibracion_chat_1,
+    .st-key-preparacion_video_scroll,
+    .st-key-informe_analisis_scroll {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+        border-radius: 8px !important;
+    }
+    div[data-testid="stAlert"],
+    div[data-testid="stStatusWidget"] {
+        background: var(--app-surface-2) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+    }
     .block-container {
+        color: var(--app-fg) !important;
         width: 1680px !important;
         max-width: 1680px !important;
         margin-left: auto !important;
@@ -1725,8 +2001,9 @@ st.markdown(
         overscroll-behavior: contain;
         box-sizing: border-box;
         padding: 0.5rem 0;
-        background: var(--background-color);
-        border-radius: 1rem;
+        background: var(--app-surface);
+        border: 1px solid var(--app-border);
+        border-radius: 6px;
     }
     .chat-question-index::-webkit-scrollbar { display: none; }
     [id^="pregunta-chat-"] { scroll-margin-top: 1rem; }
@@ -1737,7 +2014,7 @@ st.markdown(
         height: 1.75rem;
         place-items: center;
         border-radius: 50%;
-        color: var(--text-color);
+        color: var(--app-fg);
         font-size: 0.8rem;
         font-weight: 600;
         line-height: 1;
@@ -1747,7 +2024,7 @@ st.markdown(
     .chat-question-index a:hover,
     .chat-question-index a:focus-visible {
         opacity: 1;
-        background: var(--secondary-background-color);
+        background: var(--app-surface-2);
         transform: scale(1.1);
     }
     </style>
@@ -1886,7 +2163,6 @@ def mostrar_panel_analisis():
         if columna_cerrar_preparacion.button(
             "Cerrar",
             key="cerrar_preparacion_video",
-            icon=":material/right_panel_close:",
             help="Cerrar la preparación y centrar el chat",
             width="stretch",
         ):
@@ -1956,7 +2232,6 @@ def mostrar_panel_analisis():
             if st.button(
                 "Ampliar cuadro",
                 key=f"ampliar_regla_{videos[0].file_id}",
-                icon=":material/zoom_in:",
             ):
                 st.session_state["selector_zoom"] = {
                     "image_data": imagen_regla_data,
@@ -1982,6 +2257,7 @@ def mostrar_panel_analisis():
                     selected_points=st.session_state.get(clave_puntos_regla, []),
                     selected_point=None,
                     display_width="100%",
+                    tema=st.session_state.get("tema_interfaz", "claro"),
                     key=clave_selector_regla,
                 )
                 if isinstance(seleccion_regla, list) and len(seleccion_regla) <= 2:
@@ -2055,7 +2331,6 @@ def mostrar_panel_analisis():
             if st.button(
                 "Ampliar cuadro",
                 key=f"ampliar_tracking_{video_seleccionado.file_id}",
-                icon=":material/zoom_in:",
             ):
                 st.session_state["selector_zoom"] = {
                     "image_data": imagen_data,
@@ -2080,6 +2355,7 @@ def mostrar_panel_analisis():
                     selected_point=st.session_state.get(clave_punto),
                     display_width="100%",
                     default=None,
+                    tema=st.session_state.get("tema_interfaz", "claro"),
                     key=clave_selector_tracking,
                 )
                 if isinstance(punto_seleccionado, dict):
@@ -2940,7 +3216,6 @@ def mostrar_panel_analisis():
         if columna_cerrar_informe.button(
             "Cerrar",
             key="cerrar_informe_analisis",
-            icon=":material/right_panel_close:",
             help="Cerrar el informe y centrar el chat",
             width="stretch",
         ):

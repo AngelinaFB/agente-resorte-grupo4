@@ -12,6 +12,53 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app  # noqa: E402
 
 
+class IdentidadInterfazTests(unittest.TestCase):
+    def test_paletas_claro_y_oscuro(self):
+        claro = app._variables_tema_interfaz("claro")
+        oscuro = app._variables_tema_interfaz("oscuro")
+        self.assertIn("--app-bg: #f6f7f9 !important;", claro)
+        self.assertIn("--background-color: #f6f7f9 !important;", claro)
+        self.assertIn("--app-bg: #000000 !important;", oscuro)
+        self.assertIn("--background-color: #000000 !important;", oscuro)
+        self.assertIn("--text-color: #f2f2f2 !important;", oscuro)
+        self.assertIn("--primary-color: #4fd1c5 !important;", oscuro)
+
+    def test_estilos_tema_alcancen_body(self):
+        estilos = app._estilos_tema_interfaz("claro")
+        self.assertIn(":root, body, .stApp", estilos)
+        self.assertIn("--text-color: #14171c !important;", estilos)
+
+    def test_selector_tema_tiene_marca_y_botones(self):
+        codigo = Path(app.__file__).read_text(encoding="utf-8")
+        self.assertIn("marca-laboratorio", codigo)
+        self.assertIn('"Claro"', codigo)
+        self.assertIn('"Oscuro"', codigo)
+        self.assertNotIn('gap="tiny"', codigo)
+        self.assertNotIn('st.rerun(scope="fragment")', codigo)
+
+    def test_contraste_controles_analizador(self):
+        codigo = Path(app.__file__).read_text(encoding="utf-8")
+        self.assertIn('data-testid="stSegmentedControl"', codigo)
+        self.assertIn("input::placeholder", codigo)
+        self.assertIn('"app-muted": "#46505c"', codigo)
+
+    def test_cambio_de_tema_no_rompe_el_fragment(self):
+        from streamlit.testing.v1 import AppTest
+
+        aplicacion = AppTest.from_file(
+            str(Path(app.__file__)), default_timeout=60
+        ).run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        aplicacion.button(key="tema_oscuro_chat").click().run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        aplicacion.button(key="tema_claro_chat").click().run()
+        self.assertEqual(len(aplicacion.exception), 0)
+
+    def test_bienvenida_sin_emojis(self):
+        self.assertNotIn("➕", app.BIENVENIDA_CHAT)
+        self.assertIn("bibliografía", app.BIENVENIDA_CHAT)
+
+
 ANALISIS = {
     "resultados": {
         "videos": [
