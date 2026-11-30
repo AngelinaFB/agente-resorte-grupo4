@@ -60,6 +60,20 @@ class ClasificacionChatTests(unittest.TestCase):
         self.assertIsNone(app._respuesta_social_chat("periodo"))
         self.assertIn("física mecánica", app._mensaje_fuera_de_alcance())
 
+    def test_indice_preguntas_numera_y_escapa(self):
+        salida = app._indice_preguntas_chat([
+            {"role": "assistant", "content": "Hola"},
+            {"role": "user", "content": "¿Qué <es> el período?"},
+            {"role": "assistant", "content": "Respuesta"},
+            {"role": "user", "content": "Tienes otra respuesta?"},
+        ])
+        self.assertIn('href="#pregunta-chat-1"', salida)
+        self.assertIn('aria-label="Ir a la pregunta 1"', salida)
+        self.assertIn(">1</a>", salida)
+        self.assertIn('href="#pregunta-chat-3"', salida)
+        self.assertIn('aria-label="Ir a la pregunta 2"', salida)
+        self.assertIn("&lt;es&gt;", salida)
+
 
 class LongitudesChatTests(unittest.TestCase):
     def test_acepta_unidades_pegadas_y_separadas(self):

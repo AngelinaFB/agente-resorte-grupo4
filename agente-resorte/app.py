@@ -259,14 +259,16 @@ def _limpiar_estado_videos_chat(videos_anteriores=()):
 
 def _indice_preguntas_chat(conversacion):
     enlaces = []
+    numero = 0
     for indice, mensaje in enumerate(conversacion):
         if mensaje.get("role") != "user":
             continue
+        numero += 1
         vista_previa = " ".join(str(mensaje.get("content", "")).split())[:100]
         titulo = html.escape(vista_previa, quote=True)
         enlaces.append(
             f'<a href="#pregunta-chat-{indice}" title="{titulo}" '
-            f'aria-label="Ir a la pregunta {indice + 1}">•</a>'
+            f'aria-label="Ir a la pregunta {numero}">{numero}</a>'
         )
     if not enlaces:
         return ""
@@ -1672,13 +1674,13 @@ st.markdown(
     .st-key-chat_layout_full_width .st-key-chat_panel {
         width: 900px !important;
         max-width: 900px !important;
-        margin-left: auto !important;
+        margin-left: 0 !important;
         margin-right: auto !important;
     }
     .st-key-chat_layout_with_panel .st-key-chat_panel {
         width: 700px !important;
         max-width: 100% !important;
-        margin-left: auto !important;
+        margin-left: 0 !important;
         margin-right: auto !important;
         min-width: 0 !important;
         overflow-x: hidden !important;
@@ -1686,7 +1688,7 @@ st.markdown(
     .st-key-chat_layout_with_report .st-key-chat_panel {
         width: 560px !important;
         max-width: 100% !important;
-        margin-left: auto !important;
+        margin-left: 0 !important;
         margin-right: auto !important;
         min-width: 0 !important;
         overflow-x: hidden !important;
@@ -1706,42 +1708,47 @@ st.markdown(
         display: none !important;
     }
     .chat-question-index {
-        position: fixed;
-        top: 180px;
-        z-index: 1001;
+        position: sticky;
+        top: 0.5rem;
+        z-index: 1;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 0.5rem;
-        width: 36px;
-        max-height: 760px;
+        gap: 0.4rem;
+        width: 100%;
+        max-width: 2.25rem;
+        max-height: 460px;
         overflow-y: auto;
         overflow-x: hidden;
         scrollbar-width: none;
         -ms-overflow-style: none;
         overscroll-behavior: contain;
         box-sizing: border-box;
-        padding: 0.5rem 0.1rem;
+        padding: 0.5rem 0;
+        background: var(--background-color);
+        border-radius: 1rem;
     }
     .chat-question-index::-webkit-scrollbar { display: none; }
-    .st-key-chat_layout_full_width .chat-question-index { left: 500px; }
-    .st-key-chat_layout_with_panel .chat-question-index,
-    .st-key-chat_layout_with_report .chat-question-index { left: 165px; }
+    [id^="pregunta-chat-"] { scroll-margin-top: 1rem; }
     .chat-question-index a {
         display: grid;
+        flex: 0 0 auto;
         width: 1.75rem;
         height: 1.75rem;
         place-items: center;
         border-radius: 50%;
         color: var(--text-color);
-        font-size: 1.75rem;
+        font-size: 0.8rem;
+        font-weight: 600;
         line-height: 1;
-        opacity: 1;
+        opacity: 0.75;
         text-decoration: none;
     }
-    .chat-question-index a:hover {
+    .chat-question-index a:hover,
+    .chat-question-index a:focus-visible {
         opacity: 1;
-        transform: scale(1.25);
+        background: var(--secondary-background-color);
+        transform: scale(1.1);
     }
     </style>
     """,
