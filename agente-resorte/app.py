@@ -274,6 +274,8 @@ def _limpiar_estado_videos_chat(videos_anteriores=()):
     """Descarta resultados y datos ligados a los videos que se reemplazan."""
     for mensaje in st.session_state.get("conversacion_analisis", []):
         mensaje.pop("acciones_analisis", None)
+        mensaje.pop("imagenes", None)
+        mensaje.pop("firma_analisis", None)
     for video in videos_anteriores or []:
         for prefijo in (
             "puntos_regla_", "punto_tracking_", "instante_punto_",
@@ -978,6 +980,242 @@ def _analisis_vigente_chat(videos_actuales):
     if not videos_actuales or not isinstance(firma, str):
         return None
     return analisis if firma == _firma_analisis_chat(videos_actuales) else None
+
+
+_GRAFICOS_CHAT = {
+    "senal": {
+        "sufijo": "_senal.png",
+        "titulo": "Gráfico de señal",
+    },
+    "ajuste": {
+        "sufijo": "_ajuste.png",
+        "titulo": "Gráfico del ajuste",
+    },
+}
+
+
+def _detectar_graficos_chat(mensaje):
+    """Devuelve los gráficos compuestos que pide el mensaje."""
+    texto = _normalizar_texto_chat(mensaje).strip(" ¿?¡!.,")
+    if not texto:
+        return ()
+    if texto.startswith((
+        "que es ", "como se ", "por que ", "para que ", "explica",
+        "definicion ", "que significa ", "que muestra ", "que muestran ",
+        "que representa ", "como funciona ",
+    )):
+        return ()
+    if any(
+        palabra in texto
+        for palabra in (
+            "valor", "cuanto", "cuanta", "incertidumbre", "error",
+            "numero", "dato numerico",
+        )
+    ):
+        return ()
+    pide = (
+        any(
+            palabra in texto
+            for palabra in (
+                "mostra", "muestra", "visualiz", "ensena", "pasame", "me pasas",
+                "dame", "grafico", "grafica", "dibuj", "plot", "imagen",
+                "png", "figura", "panel",
+            )
+        )
+        or re.search(r"\bver\b", texto) is not None
+    )
+    if not pide:
+        return ()
+    pide_senal = any(
+        palabra in texto
+        for palabra in (
+            "senal", "posicion", "velocidad", "aceleracion", "trayectoria",
+            "movimiento", "filtrad", "crud",
+        )
+    )
+    pide_ajuste = any(
+        palabra in texto
+        for palabra in (
+            "ajuste", "residuo", "energia", "cinetica", "potencial",
+            "mecanica", "modelo", "experimental",
+        )
+    )
+    if pide_senal and pide_ajuste:
+        return ("senal", "ajuste")
+    if pide_senal:
+        return ("senal",)
+    if pide_ajuste:
+        return ("ajuste",)
+    return ("senal", "ajuste")
+
+
+def _descripcion_grafico_chat(tipo, texto):
+    if tipo == "senal":
+        descripcion = (
+            "Este es el gráfico de señal del análisis vigente. Contiene posición, "
+            "velocidad y aceleración en función del tiempo, con las curvas crudas "
+            "y filtradas."
+        )
+        paneles = []
+        if "posicion" in texto:
+            paneles.append("posición")
+        if "velocidad" in texto:
+            paneles.append("velocidad")
+        if "aceleracion" in texto:
+            paneles.append("aceleración")
+        if paneles:
+            descripcion += (
+                " Para lo que pediste, mirá el panel de "
+                + ", ".join(paneles) + "."
+            )
+        return descripcion
+
+    descripcion = (
+        "Este es el gráfico del ajuste del modelo. Incluye los datos "
+        "experimentales, el ajuste, los residuos y las energías."
+    )
+    paneles = []
+    if "residuo" in texto:
+        paneles.append("residuos")
+    if any(
+        palabra in texto
+        for palabra in ("energia", "cinetica", "potencial", "mecanica")
+    ):
+        paneles.append("energías")
+    if "ajuste" in texto or "modelo" in texto:
+        paneles.append("ajuste y datos experimentales")
+    if paneles:
+        descripcion += (
+            " Para lo que pediste, mirá el panel de "
+            + ", ".join(paneles) + "."
+        )
+    return descripcion
+
+
+def _archivos_graficos_chat(archivos, tipo):
+    if not isinstance(archivos, dict):
+        return []
+    sufijo = _GRAFICOS_CHAT[tipo]["sufijo"]
+    return sorted(
+        nombre
+        for nombre in archivos
+        if isinstance(nombre, str) and nombre.lower().endswith(sufijo)
+    )
+
+
+def responder_chat_graficos(mensaje, analisis, tipos=None):
+    """Prepara un mensaje con las imágenes originales del análisis vigente."""
+    texto = _normalizar_texto_chat(mensaje)
+    if tipos is None:
+        tipos = _detectar_graficos_chat(mensaje)
+    tipos = tuple(tipo for tipo in tipos if tipo in _GRAFICOS_CHAT)
+    if analisis is None:
+        if st.session_state.get("ultimo_analisis"):
+            contenido = (
+                "**Gráficos del análisis**\nEl análisis guardado ya no corresponde "
+                "a los videos o datos actuales. Escribí «analizar» para generar uno "
+                "vigente y después pedime los gráficos."
+            )
+        else:
+            contenido = (
+                "**Gráficos del análisis**\nTodavía no hay un análisis. Escribí "
+                "«analizar» para generarlo y después pedime los gráficos."
+            )
+        return {
+            "role": "assistant",
+            "content": contenido,
+            "imagenes": [],
+            "firma_analisis": None,
+        }
+
+    archivos = analisis.get("archivos") or {}
+    imagenes = []
+    partes = []
+    faltantes = []
+    for tipo in tipos:
+        nombres = _archivos_graficos_chat(archivos, tipo)
+        if not nombres:
+            faltantes.append(tipo)
+            continue
+        descripcion = _descripcion_grafico_chat(tipo, texto)
+        partes.append(
+            f"**{_GRAFICOS_CHAT[tipo]['titulo']}**\n{descripcion}"
+        )
+        for nombre in nombres:
+            imagenes.append({
+                "archivo": nombre,
+                "titulo": _GRAFICOS_CHAT[tipo]["titulo"],
+                "descripcion": descripcion,
+            })
+
+    if faltantes:
+        sufijos = ", ".join(
+            _GRAFICOS_CHAT[tipo]["sufijo"] for tipo in faltantes
+        )
+        aviso = (
+            f"No encontré el archivo {sufijos} en los archivos del análisis "
+            "vigente."
+        )
+        partes.append(aviso)
+
+    contenido = "\n\n".join(partes) if partes else (
+        "**Gráficos del análisis**\nNo encontré los archivos de los gráficos "
+        "solicitados en el análisis vigente."
+    )
+    return {
+        "role": "assistant",
+        "content": contenido,
+        "imagenes": imagenes,
+        "firma_analisis": analisis.get("firma"),
+    }
+
+
+def _partes_respuesta_chat(respuesta):
+    if isinstance(respuesta, dict):
+        return (
+            str(respuesta.get("content") or ""),
+            list(respuesta.get("imagenes") or []),
+            respuesta.get("firma_analisis"),
+        )
+    return str(respuesta), [], None
+
+
+def _resolver_imagenes_chat(adjuntos, firma_analisis, videos_actuales):
+    if not adjuntos or not firma_analisis:
+        return []
+    analisis = _analisis_vigente_chat(videos_actuales)
+    if analisis is None or analisis.get("firma") != firma_analisis:
+        return []
+    archivos = analisis.get("archivos") or {}
+    if not isinstance(archivos, dict):
+        return []
+    resueltas = []
+    for adjunto in adjuntos:
+        if not isinstance(adjunto, dict):
+            continue
+        nombre = adjunto.get("archivo")
+        if not isinstance(nombre, str):
+            continue
+        contenido = archivos.get(nombre)
+        if not isinstance(contenido, (bytes, bytearray)):
+            continue
+        imagen = dict(adjunto)
+        imagen["bytes"] = bytes(contenido)
+        resueltas.append(imagen)
+    return resueltas
+
+
+def _mostrar_imagenes_chat(adjuntos, firma_analisis, videos_actuales):
+    for imagen in _resolver_imagenes_chat(
+        adjuntos, firma_analisis, videos_actuales
+    ):
+        titulo = imagen.get("titulo") or "Gráfico"
+        archivo = imagen.get("archivo") or ""
+        st.image(
+            imagen["bytes"],
+            caption=f"{titulo} · {archivo}".strip(" ·"),
+            width="stretch",
+        )
 
 
 def _es_consulta_resultado_chat(mensaje):
@@ -1811,11 +2049,13 @@ def responder_chat_inicial(mensaje):
     if paso and _es_pedido_analisis(mensaje):
         st.session_state["paso_datos_chat"] = None
         paso = None
+    tipos_grafico = _detectar_graficos_chat(mensaje)
     if (
         paso
         and not _es_consulta_fisica_chat(mensaje)
         and not _es_pregunta_bibliografica(mensaje)
         and not _es_respuesta_dato_chat(mensaje, paso)
+        and not tipos_grafico
     ):
         return _mensaje_fuera_de_alcance()
     if _es_consulta_resultado_chat(mensaje):
@@ -1827,6 +2067,13 @@ def responder_chat_inicial(mensaje):
                 "el período, la amplitud, k o las energías."
             )
         return responder_chat_resultados(mensaje, analisis_actual)
+
+    if tipos_grafico:
+        return responder_chat_graficos(
+            mensaje,
+            _analisis_vigente_chat(videos_actuales),
+            tipos_grafico,
+        )
 
     if _es_pregunta_bibliografica(mensaje) and not (
         paso and _es_respuesta_dato_chat(mensaje, paso)
@@ -2096,6 +2343,7 @@ if not st.session_state.get("interfaz_cargada", False):
 @st.fragment
 def mostrar_chat():
     _inyectar_tema_interfaz()
+    videos_actuales = st.session_state.get("videos_experimento") or []
     bienvenida_chat = BIENVENIDA_CHAT
     st.session_state.setdefault(
         "conversacion_analisis",
@@ -2166,6 +2414,12 @@ def mostrar_chat():
                         st.status(mensaje["content"], state="running", expanded=False)
                     else:
                         st.write(mensaje["content"])
+                    if mensaje.get("imagenes"):
+                        _mostrar_imagenes_chat(
+                            mensaje.get("imagenes"),
+                            mensaje.get("firma_analisis"),
+                            videos_actuales,
+                        )
                     if (
                         mensaje.get("acciones_analisis")
                         and st.session_state.get("ultimo_analisis")
@@ -2267,8 +2521,26 @@ def mostrar_chat():
                     with st.chat_message("assistant", avatar=AVATAR_LABORATORIO):
                         with st.spinner("Buscando respuesta…"):
                             respuesta = responder_chat_inicial(mensaje_texto)
-                        st.write(respuesta)
-                _agregar_mensaje_chat("assistant", respuesta)
+                        (
+                            contenido_respuesta,
+                            imagenes_respuesta,
+                            firma_respuesta,
+                        ) = _partes_respuesta_chat(respuesta)
+                        st.write(contenido_respuesta)
+                        _mostrar_imagenes_chat(
+                            imagenes_respuesta,
+                            firma_respuesta,
+                            st.session_state.get("videos_experimento") or [],
+                        )
+                metadatos_respuesta = {}
+                if imagenes_respuesta:
+                    metadatos_respuesta = {
+                        "imagenes": imagenes_respuesta,
+                        "firma_analisis": firma_respuesta,
+                    }
+                _agregar_mensaje_chat(
+                    "assistant", contenido_respuesta, **metadatos_respuesta
+                )
                 estado_actual = tuple(
                     st.session_state.get(clave) for clave in claves_interfaz
                 )

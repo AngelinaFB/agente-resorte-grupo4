@@ -813,5 +813,223 @@ class EnrutadoChatTests(unittest.TestCase):
         self.assertIn("No tengo una respuesta bibliográfica anterior", salida)
 
 
+class GraficosChatTests(unittest.TestCase):
+    def setUp(self):
+        self.video = SimpleNamespace(
+            file_id="R2P3", name="R2 P3 - 10 oscil.mp4", size=100, type="video/mp4"
+        )
+        self.estado = {"videos_experimento": [self.video]}
+        with patch.object(app.st, "session_state", self.estado):
+            self.firma = app._firma_analisis_chat([self.video])
+        self.senal = b"PNG-SENAL"
+        self.ajuste = b"PNG-AJUSTE"
+        self.analisis = {
+            "firma": self.firma,
+            "archivos": {
+                "0_R2 P3 - 10 oscil_senal.png": self.senal,
+                "0_R2 P3 - 10 oscil_ajuste.png": self.ajuste,
+                "informe.md": b"# informe",
+            },
+            "resultados": {"videos": []},
+        }
+        self.estado["ultimo_analisis"] = self.analisis
+
+    def _responder(self, consulta, estado=None):
+        with patch.object(app.st, "session_state", estado or self.estado):
+            return app.responder_chat_inicial(consulta)
+
+    def test_detecta_senal_y_paneles_compuestos(self):
+        consultas = (
+            "Mostrame el gráfico de señal.",
+            "Quiero ver el gráfico de posición.",
+            "Mostrame el gráfico de velocidad.",
+            "Mostrame el gráfico de aceleración.",
+            "Mostrame posición, velocidad y aceleración.",
+            "Dibujame la señal.",
+        )
+        for consulta in consultas:
+            with self.subTest(consulta=consulta):
+                self.assertEqual(app._detectar_graficos_chat(consulta), ("senal",))
+
+    def test_detecta_ajuste_residuos_y_energias(self):
+        consultas = (
+            "Mostrame el gráfico del ajuste.",
+            "Quiero ver los residuos.",
+            "Mostrame el gráfico de energía.",
+            "¿Podés mostrarme el ajuste del modelo?",
+        )
+        for consulta in consultas:
+            with self.subTest(consulta=consulta):
+                self.assertEqual(app._detectar_graficos_chat(consulta), ("ajuste",))
+
+    def test_detecta_ambos_graficos(self):
+        for consulta in (
+            "Mostrame el gráfico de señal y el ajuste.",
+            "Mostrame ambos gráficos.",
+        ):
+            with self.subTest(consulta=consulta):
+                self.assertEqual(
+                    app._detectar_graficos_chat(consulta), ("senal", "ajuste")
+                )
+
+    def test_no_confunde_consultas_numericas_o_conceptuales(self):
+        for consulta in (
+            "¿Cuál fue el período?",
+            "¿Cuál fue la posición?",
+            "Mostrame el valor de la posición.",
+            "¿Qué es el gráfico de señal?",
+            "¿Qué muestra el gráfico de posición?",
+            "Explícame el ajuste del modelo.",
+        ):
+            with self.subTest(consulta=consulta):
+                self.assertEqual(app._detectar_graficos_chat(consulta), ())
+
+    def test_respuesta_de_senal_explica_el_panel(self):
+        respuesta = self._responder("Mostrame el gráfico de posición.")
+        self.assertIsInstance(respuesta, dict)
+        self.assertEqual(
+            [imagen["archivo"] for imagen in respuesta["imagenes"]],
+            ["0_R2 P3 - 10 oscil_senal.png"],
+        )
+        self.assertIn("gráfico de señal", respuesta["content"].lower())
+        self.assertIn("panel de posición", respuesta["content"])
+        self.assertNotIn("ajuste", respuesta["content"].lower())
+
+    def test_respuesta_de_ajuste_explica_residuos_o_energias(self):
+        residuos = self._responder("Quiero ver los residuos.")
+        self.assertIn("gráfico del ajuste", residuos["content"].lower())
+        self.assertIn("panel de residuos", residuos["content"])
+        self.assertEqual(
+            [imagen["archivo"] for imagen in residuos["imagenes"]],
+            ["0_R2 P3 - 10 oscil_ajuste.png"],
+        )
+
+        energias = self._responder("Mostrame el gráfico de energía.")
+        self.assertIn("panel de energías", energias["content"])
+
+    def test_respuesta_muestra_ambos_graficos(self):
+        respuesta = self._responder(
+            "Mostrame el gráfico de señal y el ajuste."
+        )
+        self.assertEqual(
+            {imagen["archivo"] for imagen in respuesta["imagenes"]},
+            {
+                "0_R2 P3 - 10 oscil_senal.png",
+                "0_R2 P3 - 10 oscil_ajuste.png",
+            },
+        )
+
+    def test_archivo_inexistente_se_informa_sin_imagen(self):
+        analisis = dict(self.analisis)
+        analisis["archivos"] = {
+            "0_R2 P3 - 10 oscil_ajuste.png": self.ajuste,
+        }
+        respuesta = app.responder_chat_graficos(
+            "Mostrame el gráfico de señal.", analisis
+        )
+        self.assertEqual(respuesta["imagenes"], [])
+        self.assertIn("_senal.png", respuesta["content"])
+        self.assertIn("No encontré", respuesta["content"])
+
+    def test_sin_analisis_pide_generar_uno(self):
+        estado = {"videos_experimento": [self.video]}
+        respuesta = self._responder(
+            "Mostrame el gráfico de señal.", estado
+        )
+        self.assertEqual(respuesta["imagenes"], [])
+        self.assertIn("Todavía no hay un análisis", respuesta["content"])
+
+    def test_analisis_no_vigente_no_muestra_imagenes(self):
+        estado = {
+            "videos_experimento": [self.video],
+            "ultimo_analisis": {
+                "firma": "firma-anterior",
+                "archivos": self.analisis["archivos"],
+            },
+        }
+        respuesta = self._responder(
+            "Mostrame el gráfico de señal.", estado
+        )
+        self.assertEqual(respuesta["imagenes"], [])
+        self.assertIn("ya no corresponde", respuesta["content"])
+
+    def test_cambio_de_video_invalida_imagenes_anteriores(self):
+        respuesta = self._responder("Mostrame el gráfico de señal.")
+        self.estado["instante_punto_R2P3"] = 2.5
+        with patch.object(app.st, "session_state", self.estado):
+            self.assertEqual(
+                app._resolver_imagenes_chat(
+                    respuesta["imagenes"],
+                    respuesta["firma_analisis"],
+                    [self.video],
+                ),
+                [],
+            )
+
+        mensaje = {
+            "role": "assistant",
+            "content": "Gráfico anterior",
+            "imagenes": respuesta["imagenes"],
+            "firma_analisis": respuesta["firma_analisis"],
+        }
+        self.estado["conversacion_analisis"] = [mensaje]
+        with patch.object(app.st, "session_state", self.estado):
+            app._limpiar_estado_videos_chat([self.video])
+        self.assertNotIn("imagenes", mensaje)
+        self.assertNotIn("firma_analisis", mensaje)
+
+    def test_imagenes_usan_los_bytes_del_analisis_vigente(self):
+        respuesta = self._responder("Mostrame el gráfico de señal.")
+        with patch.object(app.st, "session_state", self.estado):
+            resueltas = app._resolver_imagenes_chat(
+                respuesta["imagenes"],
+                respuesta["firma_analisis"],
+                [self.video],
+            )
+        self.assertEqual(resueltas[0]["bytes"], self.senal)
+
+    def test_render_usa_st_image_con_los_bytes_vigentes(self):
+        respuesta = self._responder("Mostrame el gráfico de señal.")
+        with patch.object(app.st, "session_state", self.estado), patch.object(
+            app.st, "image"
+        ) as imagen_mock:
+            app._mostrar_imagenes_chat(
+                respuesta["imagenes"],
+                respuesta["firma_analisis"],
+                [self.video],
+            )
+        imagen_mock.assert_called_once()
+        self.assertEqual(imagen_mock.call_args.args[0], self.senal)
+        self.assertIn("Gráfico de señal", imagen_mock.call_args.kwargs["caption"])
+
+    def test_consulta_numerica_sigue_devolviendo_su_respuesta(self):
+        self.estado["ultimo_analisis"] = {
+            "firma": self.firma,
+            "resultados": ANALISIS_COMPLETO["resultados"],
+        }
+        salida = self._responder("¿Cuál fue el período?")
+        self.assertIsInstance(salida, str)
+        self.assertIn("0.81478", salida)
+
+    def test_consulta_conceptual_sigue_llegando_a_bibliografia(self):
+        with patch.object(
+            app, "responder_chat_bibliografia", return_value="respuesta bibliográfica"
+        ) as bibliografia_mock, patch.object(
+            app.st, "session_state", {"videos_experimento": []}
+        ):
+            salida = app.responder_chat_inicial("¿Qué es el período?")
+        self.assertEqual(salida, "respuesta bibliográfica")
+        bibliografia_mock.assert_called_once()
+
+    def test_grafico_tiene_prioridad_sobre_bibliografia(self):
+        with patch.object(
+            app, "responder_chat_bibliografia",
+            side_effect=AssertionError("no debía consultar bibliografía"),
+        ):
+            respuesta = self._responder("Mostrame el gráfico del ajuste.")
+        self.assertIsInstance(respuesta, dict)
+        self.assertTrue(respuesta["imagenes"])
+
+
 if __name__ == "__main__":
     unittest.main()
