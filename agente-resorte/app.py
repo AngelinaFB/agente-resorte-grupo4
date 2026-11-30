@@ -982,17 +982,36 @@ def _analisis_vigente_chat(videos_actuales):
 
 def _es_consulta_resultado_chat(mensaje):
     texto = _normalizar_texto_chat(mensaje).strip(" ¿?¡!.,")
-    if texto.startswith(("que es ", "como se calcula ", "como se define ", "por que ", "explicame ")):
+    if texto.startswith((
+        "que es ", "como se calcula ", "como se define ", "por que ",
+        "explicame ", "para que ", "que significa ",
+    )):
+        return False
+    if any(palabra in texto for palabra in ("grafico", "imagen", "png", "plot", "dibuj")):
+        return False
+    if any(
+        palabra in texto
+        for palabra in ("definicion", "significa", "explica", "como funciona")
+    ):
+        return False
+    if ("relacion" in texto or "diferencia" in texto) and "entre" in texto:
         return False
     magnitudes = (
         "periodo", "frecuencia", "amortiguamiento", "constante elastica", "valor de k",
         "amplitud", "posicion", "velocidad", "aceleracion", "energia", "energia cinetica",
         "energia potencial", "energia total", "seguimiento", "tracking", "maximo",
-        "trabajo", "disipacion", "disipativo",
+        "trabajo", "disipacion", "disipativo", "masa", "masa efectiva", "masa colgante",
+        "masa del resorte", "masa resorte", "cuadro", "cuadros", "frame", "fps",
+        "escala", "calibracion", "incertidumbre", "calidad", "ajuste", "residuo",
+        "rms", "chi", "equilibrio", "fase", "agregado", "promedio", "repeticion",
+        "repeticiones", "resultado", "analisis", "informe", "video", "videos",
+        "tramo",
     )
     pide_valor = any(palabra in texto for palabra in (
         "cuanto", "cuanta", "cual", "que valor", "resultado", "me dio", "dio ",
-        "obtuvo", "tuvo", "fue", "salio", "mi analisis", "mi video", "la corrida", "repeticion",
+        "obtuvo", "tuvo", "fue", "salio", "mi analisis", "mi video", "la corrida",
+        "repeticion", "se uso", "se utilizo", "utilizo", "utilizado", "usado",
+        "verificad", "tiene", "hubo", "hay", "informa", "reporta", "error",
     ))
     menciona_magnitud = (
         any(magnitud in texto for magnitud in magnitudes)
@@ -1027,13 +1046,289 @@ def responder_chat_resultados(mensaje, analisis):
         seleccionado = videos if len(videos) > 1 else [videos[0]]
 
     def medida(valor):
-        if not isinstance(valor, dict) or "valor" not in valor:
-            return "sin dato"
-        salida = f"{valor['valor']:.5g}"
-        if "incerteza" in valor:
+        if not isinstance(valor, dict) or valor.get("valor") is None:
+            return None
+        salida = f"{valor['valor']:.6g}"
+        if valor.get("incerteza") is not None:
             salida += f" ± {valor['incerteza']:.2g}"
         unidad = valor.get("unidad", "")
         return f"{salida} {unidad}".strip()
+
+    def agregar(lineas, etiqueta, valor, nota=""):
+        representacion = medida(valor)
+        sufijo = f" ({nota})" if nota else ""
+        if representacion is None:
+            lineas.append(
+                f"- {etiqueta}: Ese dato no está disponible en los resultados de este análisis{sufijo}"
+            )
+        else:
+            lineas.append(f"- {etiqueta}: {representacion}{sufijo}")
+
+    def numero(valor, digitos=6):
+        if valor is None:
+            return None
+        return f"{valor:.{digitos}g}"
+
+    pide_periodo = "periodo" in texto
+    pide_frecuencia_angular = (
+        "frecuencia angular" in texto or "omega" in texto or "ω" in mensaje
+        or (
+            "frecuencia" in texto
+            and not any(
+                palabra in texto
+                for palabra in ("ordinaria", "hz", "hertz", "muestreo")
+            )
+        )
+    )
+    pide_frecuencia_ordinaria = (
+        "frecuencia ordinaria" in texto
+        or ("frecuencia" in texto and any(palabra in texto for palabra in ("hz", "hertz")))
+    )
+    pide_amortiguamiento = "amortiguamiento" in texto or "gamma" in texto or "γ" in mensaje
+    menciona_k_base = (
+        "constante elastica" in texto or "constante de resorte" in texto
+        or bool(re.search(r"\bk\b", texto))
+    )
+    pide_k_sin = menciona_k_base and ("sin masa" in texto or "despreciable" in texto)
+    pide_k_con = menciona_k_base and ("con masa" in texto and not pide_k_sin)
+    pregunta_masa_efectiva = (
+        "masa efectiva" in texto
+        or (
+            "masa" in texto
+            and any(palabra in texto for palabra in ("calcular", "calculo", "calcula"))
+            and "colgante" not in texto
+        )
+        or (
+            "masa" in texto and bool(re.search(r"\bk\b", texto))
+            and "constante" not in texto and "colgante" not in texto
+            and "resorte" not in texto
+        )
+    )
+    pide_masa_efectiva = pregunta_masa_efectiva and not (pide_k_sin or pide_k_con)
+    menciona_k = menciona_k_base and not (
+        pide_masa_efectiva and "constante" not in texto
+    )
+    pide_amplitud = "amplitud" in texto
+    pide_equilibrio = "equilibrio" in texto
+    pide_fase = "fase" in texto
+    pide_masa_colgante = "masa colgante" in texto or "masa de la pesa" in texto
+    pide_masa_resorte = (
+        "masa del resorte" in texto or "masa resorte" in texto
+        or (
+            "masa" in texto and "resorte" in texto and "efectiva" not in texto
+            and not menciona_k_base
+        )
+    )
+    pide_masa_generica = (
+        "masa" in texto and not pide_masa_efectiva and not pide_masa_colgante
+        and not pide_masa_resorte and not pide_k_sin and not pide_k_con
+    )
+    pide_cuadros = any(palabra in texto for palabra in (
+        "cuadro", "frame", "detectad", "perdid", "seguimiento", "tracking", "tramo",
+    )) and "cuadros por segundo" not in texto
+    pide_fps = any(palabra in texto for palabra in (
+        "fps", "cuadros por segundo", "frecuencia de muestreo",
+    ))
+    pide_escala = any(palabra in texto for palabra in (
+        "escala", "px/m", "calibracion espacial", "pixeles por metro",
+    ))
+    pide_calidad = any(palabra in texto for palabra in (
+        "calidad", "ajuste", "residuo", "rms", "chi", "cuadrado", "estado",
+    ))
+    pide_energia = (
+        "energia" in texto or bool(re.search(r"\bet\b", texto)) or "δet" in texto
+    )
+    pide_maximos = (
+        "maximo" in texto or "velocidad" in texto or "aceleracion" in texto
+        or ("posicion" in texto and not pide_equilibrio)
+    )
+    pide_agregado = any(palabra in texto for palabra in (
+        "agregado", "promedio", "repeticion", "repeticiones", "media entre",
+    ))
+    pide_videos = any(frase in texto for frase in (
+        "cuantos video", "cuantas video", "cantidad de video", "numero de video",
+        "total de video", "videos analizados", "videos validos",
+    ))
+    pide_incertidumbres = "incertidumbre" in texto and not any((
+        pide_periodo, pide_frecuencia_angular, pide_frecuencia_ordinaria,
+        pide_amortiguamiento, menciona_k, pide_amplitud, pide_equilibrio,
+        pide_fase, pide_masa_efectiva, pide_masa_colgante, pide_masa_resorte,
+        pide_masa_generica, pide_cuadros, pide_fps, pide_escala, pide_calidad,
+        pide_energia, pide_maximos, pide_agregado, pide_videos,
+    ))
+    consulta_especifica = any((
+        pide_periodo, pide_frecuencia_angular, pide_frecuencia_ordinaria,
+        pide_amortiguamiento, menciona_k, pide_amplitud, pide_equilibrio,
+        pide_fase, pide_masa_efectiva, pide_masa_colgante, pide_masa_resorte,
+        pide_masa_generica, pide_cuadros, pide_fps, pide_escala, pide_calidad,
+        pide_energia, pide_maximos, pide_agregado, pide_videos,
+        pide_incertidumbres,
+    ))
+
+    def masa_kg(valor, sigma):
+        cifra = numero(valor)
+        if cifra is None:
+            return None
+        if sigma is not None:
+            cifra += f" ± {sigma:.2g}"
+        return f"{cifra} kg"
+
+    def masa_g(valor, sigma):
+        cifra = numero(valor)
+        if cifra is None:
+            return None
+        if sigma is not None:
+            cifra += f" ± {sigma:.2g}"
+        return f"{cifra} g"
+
+    masas = datos.get("masas") or {}
+    masa_efectiva = datos.get("masa_efectiva") or {}
+    escala = datos.get("escala") or {}
+    fps_raiz = datos.get("fps") or {}
+    agregado = datos.get("resultado_agregado")
+    bloques_globales = []
+
+    if pide_masa_colgante or pide_masa_generica:
+        valor = masas.get("colgante_kg", masa_efectiva.get("colgante_kg"))
+        sigma = masas.get("sigma_colgante_kg", masa_efectiva.get("sigma_colgante_kg"))
+        en_kg = masa_kg(valor, sigma)
+        en_g = masa_g(masas.get("colgante_g"), masas.get("sigma_colgante_g"))
+        if en_kg is None:
+            bloques_globales.append(
+                "- Masa colgante: Ese dato no está disponible en los resultados de este análisis"
+            )
+        else:
+            detalle = en_kg + (f" = {en_g}" if en_g else "")
+            bloques_globales.append(f"- Masa colgante: {detalle}")
+
+    if pide_masa_resorte or pide_masa_generica:
+        valor = masas.get("resorte_kg", masa_efectiva.get("resorte_kg"))
+        sigma = masas.get("sigma_resorte_kg", masa_efectiva.get("sigma_resorte_kg"))
+        en_kg = masa_kg(valor, sigma)
+        en_g = masa_g(masas.get("resorte_g"), masas.get("sigma_resorte_g"))
+        if en_kg is None:
+            bloques_globales.append(
+                "- Masa del resorte: Ese dato no está disponible en los resultados de este análisis"
+            )
+        else:
+            detalle = en_kg + (f" = {en_g}" if en_g else "")
+            bloques_globales.append(f"- Masa del resorte: {detalle}")
+
+    if pide_masa_efectiva or pide_masa_generica:
+        valor = masa_efectiva.get("total_kg")
+        sigma = masa_efectiva.get("sigma_total_kg")
+        nota = "m_ef = m + m_r/3"
+        if (
+            valor is None and masas.get("colgante_kg") is not None
+            and masas.get("resorte_kg") is not None
+        ):
+            valor = masas["colgante_kg"] + masas["resorte_kg"] / 3.0
+            sigma_colgante = masas.get("sigma_colgante_kg")
+            sigma_resorte = masas.get("sigma_resorte_kg")
+            if sigma_colgante is None or sigma_resorte is None:
+                sigma = None
+                nota = (
+                    "derivada de m_ef = m + m_r/3; "
+                    "incertidumbre no disponible"
+                )
+            else:
+                sigma = float(np.hypot(sigma_colgante, sigma_resorte / 3.0))
+                nota = "derivada de m_ef = m + m_r/3"
+        en_kg = masa_kg(valor, sigma)
+        en_g = masa_g(
+            masa_efectiva.get("total_g"), masa_efectiva.get("sigma_total_g")
+        )
+        if en_kg is None:
+            bloques_globales.append(
+                f"- Masa efectiva: Ese dato no está disponible en los resultados de este análisis ({nota})"
+            )
+        else:
+            detalle = en_kg + (f" = {en_g}" if en_g else "")
+            bloques_globales.append(f"- Masa efectiva: {detalle} ({nota})")
+
+    if pide_escala:
+        valor = escala.get("valor")
+        sigma = escala.get("sigma", escala.get("incerteza"))
+        if valor is None:
+            bloques_globales.append(
+                "- Escala espacial: Ese dato no está disponible en los resultados de este análisis"
+            )
+        else:
+            cifra = numero(valor)
+            if sigma is not None:
+                cifra += f" ± {sigma:.2g}"
+            origen = escala.get("origen")
+            bloques_globales.append(
+                f"- Escala espacial: {cifra} {escala.get('unidad', 'px/m')}".rstrip()
+                + (f" (origen: {origen})" if origen else "")
+            )
+
+    if pide_videos:
+        total_videos = datos.get("cantidad_videos_analizados")
+        validos_videos = datos.get("cantidad_videos_validos")
+        if total_videos is None:
+            total_videos = len(videos)
+        if validos_videos is None:
+            validos_videos = sum(
+                1 for video in videos if video.get("estado") == "aceptable"
+            )
+        bloques_globales.append(
+            f"- Videos analizados: {total_videos}; con resultado aceptable: {validos_videos}."
+        )
+
+    if pide_agregado:
+        magnitudes = agregado.get("magnitudes") if isinstance(agregado, dict) else None
+        if not magnitudes:
+            motivo = datos.get("motivo_sin_agregado")
+            bloques_globales.append(
+                "- Resultado agregado: Ese dato no está disponible en los resultados de este análisis"
+                + (f" ({motivo})" if motivo else "")
+            )
+        else:
+            repeticiones = agregado.get("cantidad_repeticiones")
+            excluidas = agregado.get("repeticiones_excluidas")
+            cabecera = "Resultado agregado"
+            if repeticiones is not None:
+                etiqueta_repeticiones = (
+                    "repetición" if repeticiones == 1 else "repeticiones"
+                )
+                cabecera += f" ({repeticiones} {etiqueta_repeticiones}"
+                if excluidas:
+                    etiqueta_excluidas = (
+                        "excluida" if excluidas == 1 else "excluidas"
+                    )
+                    cabecera += f", {excluidas} {etiqueta_excluidas}"
+                cabecera += ")"
+            bloques_globales.append(f"- {cabecera}:")
+            etiquetas_agregado = {
+                "periodo": "Período T",
+                "frecuencia_angular": "Frecuencia angular ω",
+                "amortiguamiento": "Amortiguamiento γ",
+                "constante_elastica_con_masa_efectiva": "Constante elástica k con masa efectiva",
+                "constante_elastica_sin_masa_efectiva": "Constante elástica k sin masa efectiva",
+            }
+            for clave, valor in magnitudes.items():
+                if not isinstance(valor, dict) or valor.get("valor") is None:
+                    continue
+                etiqueta = etiquetas_agregado.get(clave, clave)
+                cifra = numero(valor["valor"], 5)
+                if valor.get("incerteza_total") is not None:
+                    cifra += f" ± {valor['incerteza_total']:.2g}"
+                detalle = []
+                if valor.get("incerteza_estadistica") is not None:
+                    detalle.append(
+                        f"estadística {valor['incerteza_estadistica']:.2g}"
+                    )
+                if valor.get("incerteza_sistematica") is not None:
+                    detalle.append(
+                        f"sistemática {valor['incerteza_sistematica']:.2g}"
+                    )
+                unidad = valor.get("unidad", "")
+                medida_agregada = f"{cifra} {unidad}".strip()
+                sufijo = f" ({'; '.join(detalle)})" if detalle else ""
+                bloques_globales.append(
+                    f"  - {etiqueta}: {medida_agregada}{sufijo}"
+                )
 
     respuestas = []
     for video in seleccionado:
@@ -1044,83 +1339,342 @@ def responder_chat_resultados(mensaje, analisis):
             respuestas.append(f"**{video.get('video', 'Video')} · Inválido:** {detalle}.")
             continue
 
-        metricas = [
-            ("periodo", "Período T"),
-            ("frecuencia_angular", "Frecuencia angular ω"),
-            ("amortiguamiento", "Amortiguamiento γ"),
-            ("constante_elastica_con_masa_efectiva", "Constante elástica k"),
-            ("amplitud", "Amplitud"),
-        ]
         lineas = []
-        if "periodo" in texto:
-            metricas = [metricas[0]]
-        elif "frecuencia" in texto or "omega" in texto or "ω" in mensaje:
-            metricas = [metricas[1]]
-        elif "amortiguamiento" in texto or "gamma" in texto or "γ" in mensaje:
-            metricas = [metricas[2]]
-        elif "constante elastica" in texto or re.search(r"\bk\b", texto):
-            metricas = [metricas[3]]
-        elif "amplitud" in texto:
-            metricas = [metricas[4]]
-        elif "energia" in texto or re.search(r"\bet\b", texto) or "δet" in texto:
-            metricas = []
-        elif "velocidad" in texto or "aceleracion" in texto or "maximo" in texto or "posicion" in texto:
-            metricas = []
+        if pide_periodo:
+            agregar(lineas, "Período T", resultado.get("periodo"))
+            if "cruce" in texto:
+                cruces = resultado.get("periodo_por_cruces")
+                if isinstance(cruces, dict) and cruces.get("T_s") is not None:
+                    cifra_cruces = f"{cruces['T_s']:.6g}"
+                    if cruces.get("sigma_T_s") is not None:
+                        cifra_cruces += f" ± {cruces['sigma_T_s']:.2g}"
+                    detalles_cruces = []
+                    if cruces.get("N_ciclos") is not None:
+                        detalles_cruces.append(f"N = {cruces['N_ciclos']}")
+                    if cruces.get("delta_T_s") is not None:
+                        detalles_cruces.append(
+                            f"ΔT = {cruces['delta_T_s']:.2g} s"
+                        )
+                    if cruces.get("metodo"):
+                        detalles_cruces.append(str(cruces["metodo"]))
+                    sufijo_cruces = (
+                        f" ({'; '.join(detalles_cruces)})"
+                        if detalles_cruces else ""
+                    )
+                    lineas.append(
+                        f"- Período por cruces: {cifra_cruces} s{sufijo_cruces}"
+                    )
+                else:
+                    lineas.append(
+                        "- Período por cruces: Ese dato no está disponible en los resultados de este análisis"
+                    )
+        if pide_frecuencia_angular:
+            agregar(
+                lineas,
+                "Frecuencia angular ω",
+                resultado.get("frecuencia_angular"),
+            )
+        if pide_frecuencia_ordinaria:
+            periodo = resultado.get("periodo")
+            if isinstance(periodo, dict) and periodo.get("valor"):
+                valor_t = periodo["valor"]
+                derivada = {"valor": 1.0 / valor_t, "unidad": "Hz"}
+                if periodo.get("incerteza") is not None:
+                    derivada["incerteza"] = periodo["incerteza"] / (valor_t * valor_t)
+                lineas.append(
+                    f"- Frecuencia ordinaria f: {medida(derivada)} (derivada de f = 1/T)"
+                )
+            else:
+                lineas.append(
+                    "- Frecuencia ordinaria f: Ese dato no está disponible en los resultados de este análisis "
+                    "(se deriva de T y el período no está registrado)"
+                )
+        if pide_amortiguamiento:
+            agregar(lineas, "Amortiguamiento γ", resultado.get("amortiguamiento"))
+        if menciona_k:
+            if pide_k_sin:
+                agregar(
+                    lineas,
+                    "Constante elástica k sin masa efectiva",
+                    resultado.get("constante_elastica_sin_masa_efectiva"),
+                )
+            elif pide_k_con:
+                agregar(
+                    lineas,
+                    "Constante elástica k con masa efectiva",
+                    resultado.get("constante_elastica_con_masa_efectiva"),
+                    "m_ef = m + m_r/3",
+                )
+            else:
+                agregar(
+                    lineas,
+                    "Constante elástica k con masa efectiva",
+                    resultado.get("constante_elastica_con_masa_efectiva"),
+                    "m_ef = m + m_r/3",
+                )
+                agregar(
+                    lineas,
+                    "Constante elástica k sin masa efectiva",
+                    resultado.get("constante_elastica_sin_masa_efectiva"),
+                )
+        if pide_amplitud:
+            agregar(lineas, "Amplitud A", resultado.get("amplitud"))
+        if pide_equilibrio:
+            agregar(
+                lineas,
+                "Posición de equilibrio",
+                resultado.get("posicion_de_equilibrio"),
+            )
+        if pide_fase:
+            agregar(lineas, "Fase inicial φ", resultado.get("fase_inicial"))
 
-        for clave, etiqueta in metricas:
-            if clave in resultado:
-                lineas.append(f"- {etiqueta}: {medida(resultado[clave])}")
-
-        maximos = resultado.get("maximos") or {}
-        maxima_medida = []
-        if "posicion" in texto or "maximo" in texto:
-            maxima_medida.extend((clave, etiqueta) for clave, etiqueta in maximos.items()
-                                 if "x_max" in clave or "posici" in clave)
-        if "velocidad" in texto or "maximo" in texto:
-            maxima_medida.extend((clave, etiqueta) for clave, etiqueta in maximos.items()
-                                 if "v_max" in clave)
-        if "aceleracion" in texto or "maximo" in texto:
-            maxima_medida.extend((clave, etiqueta) for clave, etiqueta in maximos.items()
-                                 if "a_max" in clave)
-        for clave, etiqueta in maxima_medida:
-            lineas.append(f"- {etiqueta}: {medida(maximos[clave])}")
+        if pide_maximos:
+            maximos = resultado.get("maximos") or {}
+            filtros_maximos = []
+            if "velocidad" in texto:
+                filtros_maximos.append("v_max")
+            if "aceleracion" in texto:
+                filtros_maximos.append("a_max")
+            if "x_max" in texto or (
+                "posicion" in texto and not pide_equilibrio
+            ):
+                filtros_maximos.append("x_max")
+            if not filtros_maximos:
+                filtros_maximos = ["x_max", "v_max", "a_max"]
+            claves_maximos = [
+                clave
+                for clave in maximos
+                if any(filtro in clave for filtro in filtros_maximos)
+            ]
+            for clave in claves_maximos:
+                etiqueta = clave.split(" (")[0]
+                agregar(lineas, etiqueta, maximos[clave])
+            if not claves_maximos:
+                lineas.append(
+                    "- Máximos de posición, velocidad o aceleración: Ese dato no está disponible en los resultados de este análisis"
+                )
 
         energia = resultado.get("energia") or {}
-        consulta_trabajo = any(palabra in texto for palabra in ("trabajo", "disipacion", "disipativo"))
+        consulta_trabajo = any(
+            palabra in texto for palabra in ("trabajo", "disipacion", "disipativo")
+        )
         if consulta_trabajo:
             delta = next((clave for clave in energia if "ΔEt" in clave), None)
             lineas.append(
                 "- El informe no integra el trabajo explícitamente; informa el cambio de energía mecánica."
                 + (f" ΔEt: {medida(energia[delta])}." if delta else "")
             )
-        if "energia" in texto or re.search(r"\bet\b", texto) or "δet" in texto:
+        if pide_energia:
             terminos_energia = []
             if "cinetica" in texto:
                 terminos_energia = [clave for clave in energia if "Ec_max" in clave]
             elif "potencial" in texto:
                 terminos_energia = [clave for clave in energia if "Ep_max" in clave]
-            elif "perdid" in texto or "disipad" in texto or "delta" in texto or "Δet" in mensaje.lower():
+            elif (
+                "perdid" in texto or "disipad" in texto or "delta" in texto
+                or "Δet" in mensaje.lower()
+            ):
                 terminos_energia = [clave for clave in energia if "ΔEt" in clave]
             elif "total" in texto or "mecanica" in texto or re.search(r"\bet\b", texto):
-                terminos_energia = [clave for clave in energia if "Et " in clave or "ΔEt" in clave]
+                terminos_energia = [
+                    clave for clave in energia if "Et " in clave or "ΔEt" in clave
+                ]
             else:
                 terminos_energia = list(energia)
-            lineas.extend(f"- {clave}: {medida(energia[clave])}" for clave in terminos_energia)
+            if not terminos_energia:
+                lineas.append(
+                    "- Energía: Ese dato no está disponible en los resultados de este análisis"
+                )
+            else:
+                lineas.extend(
+                    f"- {clave}: {medida(energia[clave])}" for clave in terminos_energia
+                )
+
+        seguimiento = video.get("seguimiento") or {}
+        if pide_cuadros:
+            detectados = seguimiento.get("cuadros_detectados", "?")
+            totales = seguimiento.get("cuadros_totales", "?")
+            lineas.append(
+                f"- Seguimiento: {detectados}/{totales} cuadros detectados; estado {estado}."
+            )
+            perdidos = seguimiento.get("cuadros_perdidos")
+            if perdidos is not None:
+                lineas.append(f"- Cuadros perdidos: {perdidos}")
+            porcentaje = seguimiento.get("porcentaje_perdido")
+            if porcentaje is not None:
+                lineas.append(
+                    f"- Porcentaje perdido sobre el tramo analizado: {porcentaje:.4g} %"
+                )
+            porcentaje_analisis = seguimiento.get("porcentaje_perdido_analisis")
+            if porcentaje_analisis is not None and porcentaje_analisis != porcentaje:
+                lineas.append(
+                    "- Porcentaje perdido según el criterio de calidad: "
+                    f"{porcentaje_analisis:.4g} %"
+                )
+            cuadros_video = seguimiento.get("cuadros_video")
+            if cuadros_video is not None:
+                lineas.append(f"- Cuadros totales del video: {cuadros_video}")
+            tramo = seguimiento.get("tramo") or {}
+            if tramo.get("inicio_s") is not None and tramo.get("fin_s") is not None:
+                lineas.append(
+                    f"- Tramo analizado: {tramo['inicio_s']:.3f} s a {tramo['fin_s']:.3f} s "
+                    f"(cuadros_totales = {totales} corresponde al tramo analizado)."
+                )
+
+        if pide_fps:
+            fps_video = video.get("fps") or {}
+            declarados = fps_video.get("declarados")
+            usados = fps_video.get("usados")
+            sigma_fps = fps_video.get("incerteza")
+            origen_fps = fps_video.get("origen")
+            estado_fps = fps_raiz.get("estado", "declarado_no_verificado")
+            referencia = fps_raiz.get("referencia_temporal")
+            if declarados is None and usados is None:
+                lineas.append(
+                    "- FPS: Ese dato no está disponible en los resultados de este análisis"
+                )
+            else:
+                if declarados is not None:
+                    lineas.append(f"- FPS declarados: {declarados:.6g}")
+                if usados is not None:
+                    salida_fps = f"{usados:.6g}"
+                    if sigma_fps is not None:
+                        salida_fps += f" ± {sigma_fps:.2g}"
+                    lineas.append(f"- FPS usados: {salida_fps} fps")
+                estado_legible = {
+                    "declarado_no_verificado": "declarado no verificado experimentalmente",
+                    "verificado_con_referencia": "verificado con referencia temporal",
+                    "verificado": "verificado con referencia temporal",
+                }.get(estado_fps, estado_fps)
+                lineas.append(f"- Estado del FPS: {estado_legible}")
+                if referencia:
+                    lineas.append(f"- Referencia temporal del FPS: {referencia}")
+                if origen_fps:
+                    lineas.append(f"- Origen del FPS: {origen_fps}")
+
+        if pide_calidad:
+            lineas.append(f"- Estado del análisis: {estado}")
+            agregar(lineas, "χ² reducido", resultado.get("chi_cuadrado_reducido"))
+            agregar(
+                lineas,
+                "χ² sin piso de ruido",
+                resultado.get("chi_cuadrado_sin_piso_de_ruido"),
+            )
+            agregar(lineas, "RMS del residuo", resultado.get("rms_residuo"))
+            ajuste = video.get("ajuste") or {}
+            if ajuste.get("rms_residuo_px") is not None:
+                lineas.append(
+                    f"- RMS del residuo en píxeles: {ajuste['rms_residuo_px']:.4g} px"
+                )
+            if ajuste.get("rms_residuo_pct_amplitud") is not None:
+                lineas.append(
+                    "- RMS del residuo relativo a la amplitud: "
+                    f"{ajuste['rms_residuo_pct_amplitud']:.4g} %"
+                )
+            criterios = video.get("criterios_calidad") or {}
+            if criterios.get("aceptable") is not None:
+                lineas.append(
+                    "- Criterio de calidad: aceptable"
+                    if criterios.get("aceptable")
+                    else "- Criterio de calidad: revisar"
+                )
+            motivos = criterios.get("motivos") or []
+            if motivos:
+                lineas.append(
+                    "- Motivos del criterio: "
+                    + "; ".join(str(motivo) for motivo in motivos)
+                )
+            for clave, etiqueta in (
+                ("ciclos", "Ciclos observados"),
+                ("muestras_T", "Cuadros por período"),
+            ):
+                valor_criterio = criterios.get(clave)
+                if valor_criterio is not None:
+                    lineas.append(f"- {etiqueta}: {valor_criterio:.4g}")
+            if ajuste.get("ciclos_observados") is not None and criterios.get("ciclos") is None:
+                lineas.append(f"- Ciclos observados: {ajuste['ciclos_observados']:.4g}")
+            if (
+                ajuste.get("cuadros_por_periodo") is not None
+                and criterios.get("muestras_T") is None
+            ):
+                lineas.append(
+                    f"- Cuadros por período: {ajuste['cuadros_por_periodo']:.4g}"
+                )
+
+        if pide_incertidumbres:
+            etiquetas_incertidumbre = (
+                ("periodo", "Período T"),
+                ("frecuencia_angular", "Frecuencia angular ω"),
+                ("amortiguamiento", "Amortiguamiento γ"),
+                ("constante_elastica_con_masa_efectiva", "Constante elástica k con masa efectiva"),
+                ("constante_elastica_sin_masa_efectiva", "Constante elástica k sin masa efectiva"),
+                ("amplitud", "Amplitud A"),
+                ("posicion_de_equilibrio", "Posición de equilibrio"),
+                ("fase_inicial", "Fase inicial φ"),
+            )
+            agregadas = 0
+            for clave, etiqueta in etiquetas_incertidumbre:
+                valor = resultado.get(clave)
+                if isinstance(valor, dict) and "valor" in valor:
+                    agregar(lineas, etiqueta, valor)
+                    agregadas += 1
+            if not agregadas:
+                lineas.append(
+                    "- Incertidumbres: Ese dato no está disponible en los resultados de este análisis"
+                )
 
         alertas = video.get("alertas") or []
-        if "seguimiento" in texto or "tracking" in texto:
-            seguimiento = video.get("seguimiento") or {}
+        if alertas and (consulta_especifica or not lineas):
             lineas.append(
-                f"- Seguimiento: {seguimiento.get('cuadros_detectados', '?')}/"
-                f"{seguimiento.get('cuadros_totales', '?')} cuadros detectados; estado {estado}."
+                "- Alertas del informe: " + "; ".join(str(alerta) for alerta in alertas)
             )
-        if alertas:
-            lineas.append("- Alertas del informe: " + "; ".join(str(alerta) for alerta in alertas))
-        if not lineas:
+        if lineas:
+            respuestas.append(
+                f"**{video.get('video', 'Video')} · {estado}:**\n" + "\n".join(lineas)
+            )
+
+    partes = []
+    if bloques_globales:
+        partes.append("**Datos del análisis:**\n" + "\n".join(bloques_globales))
+    partes.extend(respuestas)
+
+    if not partes:
+        for video in seleccionado:
+            resultado = video.get("resultados") or {}
+            estado = video.get("estado", "sin estado")
+            if estado == "invalido":
+                continue
+            metricas = (
+                ("periodo", "Período T"),
+                ("frecuencia_angular", "Frecuencia angular ω"),
+                ("amortiguamiento", "Amortiguamiento γ"),
+                ("constante_elastica_con_masa_efectiva", "Constante elástica k"),
+                ("amplitud", "Amplitud"),
+            )
             lineas = [f"- Estado: {estado}"]
-            lineas.extend(f"- {etiqueta}: {medida(resultado[clave])}" for clave, etiqueta in metricas if clave in resultado)
-        respuestas.append(f"**{video.get('video', 'Video')} · {estado}:**\n" + "\n".join(lineas))
-    return "**Resultados de tu análisis (datos del informe, no bibliografía)**\n\n" + "\n\n".join(respuestas)
+            lineas.extend(
+                f"- {etiqueta}: {medida(resultado[clave])}"
+                for clave, etiqueta in metricas if clave in resultado
+            )
+            alertas = video.get("alertas") or []
+            if alertas:
+                lineas.append(
+                    "- Alertas del informe: " + "; ".join(str(alerta) for alerta in alertas)
+                )
+            respuestas.append(
+                f"**{video.get('video', 'Video')} · {estado}:**\n" + "\n".join(lineas)
+            )
+        partes = respuestas
+
+    if not partes:
+        return (
+            "**Resultados de tu análisis (datos del informe, no bibliografía)**\n\n"
+            "No hay resultados numéricos para mostrar con los datos actuales."
+        )
+    return (
+        "**Resultados de tu análisis (datos del informe, no bibliografía)**\n\n"
+        + "\n\n".join(partes)
+    )
 
 
 def responder_chat_bibliografia(pregunta, reformulacion=False, evitar_chunk_ids=()):

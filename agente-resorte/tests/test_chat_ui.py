@@ -83,6 +83,215 @@ ANALISIS = {
 }
 
 
+ANALISIS_COMPLETO = {
+    "resultados": {
+        "escala": {
+            "valor": 2156.56,
+            "sigma": 4.27659,
+            "unidad": "px/m",
+            "origen": "regla",
+        },
+        "masas": {
+            "colgante_kg": 0.10614,
+            "sigma_colgante_kg": 1e-05,
+            "colgante_g": 106.14,
+            "sigma_colgante_g": 0.01,
+            "resorte_kg": 0.00506,
+            "sigma_resorte_kg": 1e-05,
+            "resorte_g": 5.06,
+            "sigma_resorte_g": 0.01,
+        },
+        "masa_efectiva": {
+            "colgante_kg": 0.10614,
+            "sigma_colgante_kg": 1e-05,
+            "resorte_kg": 0.00506,
+            "sigma_resorte_kg": 1e-05,
+            "total_kg": 0.10782666666666667,
+            "total_g": 107.82666666666667,
+            "sigma_total_kg": 1.0540925533894598e-05,
+            "sigma_total_g": 0.010540925533894598,
+        },
+        "fps": {
+            "declarado": 120.0,
+            "usado": 120.0,
+            "sigma": 0.0,
+            "origen": "declarado por el video",
+            "estado": "declarado_no_verificado",
+            "referencia_temporal": None,
+        },
+        "resultado_agregado": {
+            "cantidad_repeticiones": 2,
+            "repeticiones_excluidas": 0,
+            "magnitudes": {
+                "periodo": {
+                    "valor": 0.8147798936,
+                    "incerteza_estadistica": 1e-05,
+                    "incerteza_sistematica": 2e-05,
+                    "incerteza_total": 2.23607e-05,
+                    "unidad": "s",
+                },
+                "constante_elastica_con_masa_efectiva": {
+                    "valor": 6.41218,
+                    "incerteza_estadistica": 0.001,
+                    "incerteza_sistematica": 0.0004,
+                    "incerteza_total": 0.001077,
+                    "unidad": "N/m",
+                },
+            },
+        },
+        "videos": [
+            {
+                "video": "Video2_R1_P1",
+                "estado": "aceptable",
+                "resultados": {
+                    "periodo": {
+                        "valor": 0.8147798936,
+                        "incerteza": 7.96e-05,
+                        "unidad": "s",
+                    },
+                    "periodo_por_cruces": {
+                        "T_s": 0.8144302479,
+                        "sigma_T_s": 0.0017,
+                        "N_ciclos": 8,
+                        "delta_T_s": -0.00035,
+                        "metodo": "cruces ascendentes interpolados",
+                    },
+                    "frecuencia_angular": {
+                        "valor": 7.71151,
+                        "incerteza": 0.00076,
+                        "unidad": "rad/s",
+                    },
+                    "amortiguamiento": {
+                        "valor": 0.0051535618,
+                        "incerteza": 0.0006225988,
+                        "unidad": "1/s",
+                    },
+                    "constante_elastica_con_masa_efectiva": {
+                        "valor": 6.41218,
+                        "incerteza": 0.0014,
+                        "unidad": "N/m",
+                    },
+                    "constante_elastica_sin_masa_efectiva": {
+                        "valor": 6.31188,
+                        "incerteza": 0.00137,
+                        "unidad": "N/m",
+                    },
+                    "amplitud": {"valor": 0.045, "incerteza": 0.001, "unidad": "m"},
+                    "posicion_de_equilibrio": {
+                        "valor": 0.3,
+                        "incerteza": 0.001,
+                        "unidad": "m",
+                    },
+                    "fase_inicial": {
+                        "valor": 0.1,
+                        "incerteza": 0.01,
+                        "unidad": "rad",
+                    },
+                    "maximos": {
+                        "x_max (m)": {
+                            "valor": 0.045,
+                            "incerteza": 0.001,
+                            "unidad": "m",
+                        },
+                        "posición en x_max (m)": {
+                            "valor": -0.045,
+                            "incerteza": 0.001,
+                            "unidad": "m",
+                        },
+                        "t en x_max (s)": {
+                            "valor": 0.3,
+                            "incerteza": 0.002,
+                            "unidad": "s",
+                        },
+                        "v_max (m/s)": {
+                            "valor": 0.35,
+                            "incerteza": 0.002,
+                            "unidad": "m/s",
+                        },
+                        "posición en v_max (m)": {
+                            "valor": 0.0,
+                            "incerteza": 0.001,
+                            "unidad": "m",
+                        },
+                        "t en v_max (s)": {
+                            "valor": 0.1,
+                            "incerteza": 0.002,
+                            "unidad": "s",
+                        },
+                        "a_max (m/s²)": {
+                            "valor": 1.2,
+                            "incerteza": 0.004,
+                            "unidad": "m/s²",
+                        },
+                        "posición en a_max (m)": {
+                            "valor": -0.045,
+                            "incerteza": 0.001,
+                            "unidad": "m",
+                        },
+                        "t en a_max (s)": {
+                            "valor": 0.3,
+                            "incerteza": 0.002,
+                            "unidad": "s",
+                        },
+                    },
+                    "chi_cuadrado_reducido": {"valor": 1.2, "unidad": ""},
+                    "chi_cuadrado_sin_piso_de_ruido": {"valor": 1.5, "unidad": ""},
+                    "rms_residuo": {"valor": 0.0004, "unidad": "m"},
+                    "energia": {
+                        "Et media (J)": {
+                            "valor": 0.01,
+                            "incerteza": 0.001,
+                            "unidad": "J",
+                        },
+                        "ΔEt (J)": {
+                            "valor": -0.002,
+                            "incerteza": 0.0002,
+                            "unidad": "J",
+                        },
+                    },
+                },
+                "seguimiento": {
+                    "cuadros_totales": 920,
+                    "cuadros_detectados": 920,
+                    "cuadros_perdidos": 0,
+                    "porcentaje_perdido": 0.0,
+                    "porcentaje_perdido_analisis": 0.0,
+                    "tramo": {
+                        "inicio_s": 0.5,
+                        "fin_s": 8.2,
+                        "origen": "automático",
+                    },
+                },
+                "fps": {
+                    "declarados": 120.0,
+                    "usados": 120.0,
+                    "incerteza": 0.0,
+                    "origen": "declarado por el video",
+                },
+                "ajuste": {
+                    "ciclos_observados": 9.4,
+                    "cuadros_por_periodo": 97.77,
+                    "rms_residuo_px": 0.86,
+                    "rms_residuo_pct_amplitud": 0.9,
+                },
+                "criterios_calidad": {
+                    "aceptable": True,
+                    "motivos": [],
+                    "perdidos_analisis": 0.0,
+                    "ciclos": 9.4,
+                    "muestras_T": 97.77,
+                    "rms_residuo": 0.0004,
+                    "amplitud": 0.045,
+                    "residuo_pct_amplitud": 0.9,
+                    "residuo_max_pct": 8.0,
+                },
+                "alertas": [],
+            }
+        ],
+    }
+}
+
+
 class ClasificacionChatTests(unittest.TestCase):
     def test_distingue_pregunta_bibliografica(self):
         self.assertTrue(app._es_pregunta_bibliografica("¿Qué es el período?"))
@@ -91,6 +300,36 @@ class ClasificacionChatTests(unittest.TestCase):
     def test_no_confunde_definicion_con_resultado(self):
         self.assertFalse(app._es_consulta_resultado_chat("¿Qué es el período?"))
         self.assertTrue(app._es_consulta_resultado_chat("¿Cuál fue el período de mi análisis?"))
+
+    def test_reconoce_consultas_de_metadatos_y_convenciones(self):
+        for pregunta in (
+            "¿Cuál fue la masa efectiva?",
+            "¿Cuáles fueron las masas?",
+            "¿Cuántos cuadros se perdieron?",
+            "¿Qué FPS se utilizó?",
+            "¿Qué escala se usó?",
+            "¿Qué incertidumbre tuvo k?",
+            "¿Cuál es la calidad del ajuste?",
+            "¿Cuál fue la frecuencia ordinaria?",
+            "¿Cuál fue el resultado agregado?",
+            "¿Cuántos videos se analizaron?",
+            "¿Cuál fue el tramo analizado?",
+            "¿Cuál fue el error de k?",
+        ):
+            with self.subTest(pregunta=pregunta):
+                self.assertTrue(app._es_consulta_resultado_chat(pregunta))
+
+    def test_no_envia_conceptos_ni_graficos_a_resultados(self):
+        for pregunta in (
+            "¿Qué es la masa efectiva?",
+            "¿Cómo se calcula la frecuencia ordinaria?",
+            "¿Qué relación hay entre masa y período?",
+            "¿Cuál es la definición de masa efectiva?",
+            "¿Cuál es el error de la fórmula?",
+            "¿Mostrame el gráfico de posición?",
+        ):
+            with self.subTest(pregunta=pregunta):
+                self.assertFalse(app._es_consulta_resultado_chat(pregunta))
 
     def test_reconoce_pedido_de_otra_respuesta(self):
         self.assertTrue(app._es_pedido_de_reformulacion("Tienes otra respuesta?"))
@@ -322,6 +561,164 @@ class RespuestasChatTests(unittest.TestCase):
         self.assertIn("ajuste singular", salida)
         sin_videos = app.responder_chat_resultados("¿Cuál fue el período?", {"resultados": {"videos": []}})
         self.assertIn("Escribí «analizar»", sin_videos)
+
+    def test_resultado_informa_masa_efectiva_y_convencion(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuál fue la masa efectiva?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Masa efectiva", salida)
+        self.assertIn("m_ef = m + m_r/3", salida)
+        self.assertIn("0.107827", salida)
+        self.assertIn("kg", salida)
+        self.assertNotIn("Constante elástica", salida)
+
+    def test_resultado_informa_componentes_de_masa(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuáles fueron las masas?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Masa colgante", salida)
+        self.assertIn("Masa del resorte", salida)
+        self.assertIn("Masa efectiva", salida)
+
+    def test_resultado_deriva_masa_efectiva_si_falta_el_campo(self):
+        analisis = {
+            "resultados": {
+                "masas": {
+                    "colgante_kg": 0.10614,
+                    "sigma_colgante_kg": 1e-05,
+                    "resorte_kg": 0.00506,
+                    "sigma_resorte_kg": 1e-05,
+                },
+                "videos": ANALISIS["resultados"]["videos"],
+            }
+        }
+        salida = app.responder_chat_resultados("¿Cuál fue la masa efectiva?", analisis)
+        self.assertIn("derivada de m_ef = m + m_r/3", salida)
+        self.assertIn("0.107827", salida)
+        self.assertIn("kg", salida)
+
+    def test_resultado_no_inventa_masa_ausente(self):
+        salida = app.responder_chat_resultados("¿Cuál fue la masa efectiva?", ANALISIS)
+        self.assertIn("Ese dato no está disponible", salida)
+
+    def test_resultado_distingue_k_con_y_sin_masa_efectiva(self):
+        con = app.responder_chat_resultados(
+            "¿Cuál fue la constante elástica?", ANALISIS_COMPLETO
+        )
+        sin = app.responder_chat_resultados(
+            "¿Cuál fue la constante elástica sin masa efectiva?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Constante elástica k con masa efectiva", con)
+        self.assertIn("Constante elástica k sin masa efectiva", con)
+        self.assertIn("6.41218", con)
+        self.assertIn("6.31188", con)
+        self.assertIn("Constante elástica k sin masa efectiva", sin)
+        self.assertNotIn("con masa efectiva", sin)
+        self.assertIn("6.31188", sin)
+        self.assertNotIn("6.41218", sin)
+
+    def test_resultado_informa_periodo_por_cruces(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuál fue el período por cruces?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Período T", salida)
+        self.assertIn("Período por cruces", salida)
+        self.assertIn("0.81443", salida)
+        self.assertIn("N = 8", salida)
+        self.assertIn("cruces ascendentes interpolados", salida)
+
+    def test_resultado_deriva_frecuencia_ordinaria(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuál fue la frecuencia ordinaria?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Frecuencia ordinaria f", salida)
+        self.assertIn("derivada de f = 1/T", salida)
+        self.assertIn("1.2273", salida)
+        self.assertIn("Hz", salida)
+
+    def test_resultado_informa_fps_sin_afirmar_verificacion(self):
+        salida = app.responder_chat_resultados(
+            "¿Qué FPS se utilizó?", ANALISIS_COMPLETO
+        )
+        self.assertIn("FPS declarados: 120", salida)
+        self.assertIn("FPS usados: 120", salida)
+        self.assertIn("declarado no verificado experimentalmente", salida)
+        self.assertNotIn("verificado con referencia temporal", salida)
+
+    def test_resultado_informa_cuadros_y_tramo(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuántos cuadros se perdieron?", ANALISIS_COMPLETO
+        )
+        self.assertIn("920/920 cuadros detectados", salida)
+        self.assertIn("Cuadros perdidos: 0", salida)
+        self.assertIn("Porcentaje perdido", salida)
+        self.assertIn("Tramo analizado", salida)
+
+    def test_resultado_filtra_maximos_por_magnitud(self):
+        velocidad = app.responder_chat_resultados(
+            "¿Cuál fue el máximo de velocidad?", ANALISIS_COMPLETO
+        )
+        self.assertIn("v_max", velocidad)
+        self.assertIn("0.35", velocidad)
+        self.assertNotIn("x_max", velocidad)
+        self.assertNotIn("a_max", velocidad)
+
+        todos = app.responder_chat_resultados(
+            "¿Cuál fue el máximo?", ANALISIS_COMPLETO
+        )
+        self.assertIn("x_max", todos)
+        self.assertIn("v_max", todos)
+        self.assertIn("a_max", todos)
+
+    def test_resultado_no_confunde_equilibrio_con_maximos(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuál fue la posición de equilibrio?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Posición de equilibrio", salida)
+        self.assertNotIn("x_max", salida)
+
+    def test_resultado_informa_escala_y_agregado(self):
+        escala = app.responder_chat_resultados(
+            "¿Qué escala se usó?", ANALISIS_COMPLETO
+        )
+        agregado = app.responder_chat_resultados(
+            "¿Cuál fue el resultado agregado?", ANALISIS_COMPLETO
+        )
+        self.assertIn("2156.56", escala)
+        self.assertIn("px/m", escala)
+        self.assertIn("Resultado agregado", agregado)
+        self.assertIn("2 repeticiones", agregado)
+        self.assertIn("estadística", agregado)
+        self.assertIn("sistemática", agregado)
+
+    def test_resultado_muestra_calidad_del_ajuste(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuál es la calidad del ajuste?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Estado del análisis: aceptable", salida)
+        self.assertIn("χ² reducido", salida)
+        self.assertIn("χ² sin piso de ruido", salida)
+        self.assertIn("RMS del residuo", salida)
+        self.assertIn("Criterio de calidad: aceptable", salida)
+
+    def test_resultado_informa_cantidad_de_videos(self):
+        salida = app.responder_chat_resultados(
+            "¿Cuántos videos se analizaron?", ANALISIS_COMPLETO
+        )
+        self.assertIn("Videos analizados: 1", salida)
+        self.assertIn("con resultado aceptable: 1", salida)
+
+    def test_resultado_pide_incertidumbres_de_las_magnitudes(self):
+        salida = app.responder_chat_resultados(
+            "¿Qué incertidumbres tienen los resultados?", ANALISIS_COMPLETO
+        )
+        for etiqueta in (
+            "Período T",
+            "Frecuencia angular ω",
+            "Amortiguamiento γ",
+            "Amplitud A",
+        ):
+            self.assertIn(etiqueta, salida)
 
 
 class BibliografiaChatTests(unittest.TestCase):
