@@ -383,6 +383,56 @@ class LongitudesChatTests(unittest.TestCase):
                 self.assertIsNone(app._leer_longitud_chat(mensaje))
 
 
+class GuiaCargaVideoTests(unittest.TestCase):
+    def test_separa_requisitos_de_extras_al_recibir_videos(self):
+        archivo = SimpleNamespace(name="oscilacion.mp4")
+
+        mensaje = app._mensaje_videos_recibidos_chat([archivo])
+
+        self.assertIn("**Obligatorio para analizar:**", mensaje)
+        self.assertIn("marcar dos puntos de la regla", mensaje)
+        self.assertIn("masa colgante **o**", mensaje)
+        self.assertIn("confirmar los FPS", mensaje)
+        self.assertIn("**Extras opcionales:**", mensaje)
+        self.assertIn("comprobación estática", mensaje)
+        self.assertIn("escala externa para comparar", mensaje)
+        self.assertIn("Abrir preparación del video", mensaje)
+        self.assertIn("completar la masa colgante", mensaje)
+
+
+class MasasPreparacionTests(unittest.TestCase):
+    def test_lee_masas_y_uncertainties_con_coma_decimal(self):
+        resultado = app._validar_masas_preparacion(
+            "64,5", "0,1", "9,7", "0,2"
+        )
+
+        self.assertEqual(
+            resultado,
+            {
+                "masa_g": 64.5,
+                "sigma_masa_g": 0.1,
+                "masa_resorte_g": 9.7,
+                "sigma_masa_resorte_g": 0.2,
+            },
+        )
+
+    def test_masa_resorte_desconocida_se_aproxima_a_cero(self):
+        resultado = app._validar_masas_preparacion(
+            "64.5", "0.1", "", "", masa_resorte_desconocida=True
+        )
+
+        self.assertEqual(resultado["masa_resorte_g"], 0.0)
+        self.assertEqual(resultado["sigma_masa_resorte_g"], 0.0)
+
+    def test_rechaza_masa_colgante_vacia_o_no_positiva(self):
+        for masa in ("", "0", "-2"):
+            with self.subTest(masa=masa):
+                with self.assertRaises(ValueError):
+                    app._validar_masas_preparacion(
+                        masa, "0.1", "9.7", "0.2"
+                    )
+
+
 class FirmasChatTests(unittest.TestCase):
     def setUp(self):
         self.video = SimpleNamespace(

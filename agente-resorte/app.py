@@ -100,8 +100,8 @@ AVATAR_LABORATORIO = ":material/science:"
 BIENVENIDA_CHAT = (
     "Laboratorio de Resortes analiza videos de resortes y responde sobre física mecánica y la "
     "bibliografía de la cátedra. Adjuntá uno o varios videos en el cuadro de mensaje; "
-    "si faltan datos los pediré en este hilo y el análisis se abrirá en el panel "
-    "correspondiente."
+    "después te indico los datos obligatorios y dónde completarlos en el chat o en la "
+    "preparación del video."
 )
 
 
@@ -150,6 +150,12 @@ for clave, valor_inicial in {
     "sigma_masa_resorte_chat_analisis_g": 0.010,
     "masa_resorte_aproximada_chat": False,
     "masas_confirmadas_chat": False,
+    "masa_preparacion_texto": "",
+    "sigma_masa_preparacion_texto": "",
+    "masa_resorte_preparacion_texto": "",
+    "sigma_masa_resorte_preparacion_texto": "",
+    "masa_resorte_desconocida_preparacion": False,
+    "masas_preparacion_inicializadas": False,
     "modo_datos_dinamica_chat": None,
     "k_dinamica_chat": None,
     "k_dinamica_ingresada_chat": None,
@@ -288,6 +294,9 @@ def _limpiar_estado_videos_chat(videos_anteriores=()):
         "longitud_confirmada_chat", "modo_datos_dinamica_chat", "k_dinamica_chat",
         "masa_origen_chat", "k_dinamica_ingresada_chat", "masa_inferida_chat_g",
         "masa_resorte_aproximada_chat", "firma_masas_chat",
+        "masa_preparacion_texto", "sigma_masa_preparacion_texto",
+        "masa_resorte_preparacion_texto", "sigma_masa_resorte_preparacion_texto",
+        "masa_resorte_desconocida_preparacion", "masas_preparacion_inicializadas",
         "firma_regla_confirmada_chat", "firma_masa_inferida_chat",
         "confirmar_calibracion_advertencias_chat", "firma_calibracion_confirmada_chat",
         "longitud_unidad_chat", "fps_origen_chat", "fps_modo_chat", "fps_declarados_confirmados_chat",
@@ -389,15 +398,25 @@ def _mensaje_videos_recibidos_chat(archivos):
     nombres = ", ".join(f"**{archivo.name}**" for archivo in archivos)
     return (
         f"Recibí {len(archivos)} video(s): {nombres}.\n\n"
-        "**Datos obligatorios para el análisis:**\n"
-        "- marcá los dos extremos de la regla en el cuadro de referencia;\n"
-        "- marcá la masa en cada video (o elegí el método MOG2);\n"
-        "- indicá la longitud real entre esas dos marcas;\n"
-        "- indicá la masa colgante o una k medida, y la masa del resorte.\n\n"
-        "Los selectores ya están abiertos en el panel de preparación a la derecha: "
-        "usá el cuadro de referencia para la regla y el de cada video para la masa. "
-        "Después tocá **Confirmar marcado y analizar**. Si todavía falta algún dato "
-        "numérico (longitud, masa colgante o k, masa del resorte), te lo pido por chat."
+        "**Obligatorio para analizar:**\n"
+        "- marcar dos puntos de la regla y decir la distancia real entre ellos, con "
+        "incertidumbre (por chat, por ejemplo: **30 ± 0,1 cm**);\n"
+        "- seleccionar la masa en cada video, o elegir **MOG2** para el seguimiento "
+        "automático;\n"
+        "- indicar la masa colgante **o** una constante elástica `k` medida "
+        "independientemente, y la masa del resorte (si no la conocés, podés decir "
+        "**desconozco** para aproximarla a cero);\n"
+        "- confirmar los FPS que informa el archivo como no verificados, o aportar "
+        "FPS verificados con una referencia temporal.\n\n"
+        "**Extras opcionales:**\n"
+        "- datos de masas y elongaciones para una comprobación estática "
+        "(al menos 3 pares);\n"
+        "- una escala externa para comparar, que no se usa en el cálculo.\n\n"
+        "El chat queda como vista principal. Usá **Abrir preparación del video** "
+        "para marcar la regla y la masa en cada video, y completar la masa colgante "
+        "y la del resorte en **Datos del experimento**. La longitud real de la regla "
+        "se ingresa por chat; si usarás `k` en lugar de la masa colgante, indicála "
+        "por chat. En preparación también podés revisar los FPS."
     )
 
 
@@ -622,6 +641,41 @@ def _pendientes_masas_chat():
     return pendientes
 
 
+def _validar_masas_preparacion(
+    masa_texto,
+    sigma_masa_texto,
+    masa_resorte_texto,
+    sigma_masa_resorte_texto,
+    masa_resorte_desconocida=False,
+):
+    masa = _float_opcional(masa_texto)
+    sigma_masa = _float_opcional(sigma_masa_texto)
+    if masa is None or masa <= 0:
+        raise ValueError("ingresá una masa colgante positiva en gramos")
+    if sigma_masa is None or sigma_masa < 0:
+        raise ValueError("ingresá la incertidumbre de la masa colgante en gramos")
+
+    if masa_resorte_desconocida:
+        masa_resorte = 0.0
+        sigma_masa_resorte = 0.0
+    else:
+        masa_resorte = _float_opcional(masa_resorte_texto)
+        sigma_masa_resorte = _float_opcional(sigma_masa_resorte_texto)
+        if masa_resorte is None or masa_resorte < 0:
+            raise ValueError(
+                "ingresá la masa del resorte en gramos o marcá que la desconocés"
+            )
+        if sigma_masa_resorte is None or sigma_masa_resorte < 0:
+            raise ValueError("ingresá la incertidumbre de la masa del resorte en gramos")
+
+    return {
+        "masa_g": masa,
+        "sigma_masa_g": sigma_masa,
+        "masa_resorte_g": masa_resorte,
+        "sigma_masa_resorte_g": sigma_masa_resorte,
+    }
+
+
 def _firma_calibracion_datos_chat(videos=None):
     return _firma_datos(_datos_calibracion_chat(videos))
 
@@ -709,7 +763,10 @@ def _pendientes_analisis_chat(videos=None, bloquea_calibracion=False, motivo_cal
     if not st.session_state.get("longitud_confirmada_chat", False):
         pendientes.append("indicá por chat la longitud real con unidad y su incerteza, p. ej. 30 ± 0,1 cm")
     if not st.session_state.get("masas_confirmadas_chat", False):
-        pendientes.append("confirmá por chat la masa colgante y la masa del resorte")
+        pendientes.append(
+            "completá y guardá las masas del experimento en la preparación "
+            "(o informá por chat la k medida)"
+        )
     pendientes.extend(_pendientes_masas_chat())
     pendientes.extend(_pendientes_fps_chat())
     return pendientes
@@ -2395,6 +2452,20 @@ def mostrar_chat():
             "Análisis de videos y consultas bibliográficas. Adjuntá videos en el cuadro "
             "de mensaje o escribí una pregunta."
         )
+        if (
+            videos_actuales
+            and not st.session_state.get("mostrar_calibracion_chat", False)
+            and not st.session_state.get("analisis_ocupado", False)
+        ):
+            if st.button(
+                "Abrir preparación del video",
+                key="abrir_preparacion_video_chat",
+                help="Mostrar los controles para marcar la regla y seguir la masa",
+                width="stretch",
+            ):
+                st.session_state["mostrar_calibracion_chat"] = True
+                pila_chat.close()
+                st.rerun(scope="app")
         historial_chat = st.container(
             height=460,
             border=False,
@@ -2481,7 +2552,7 @@ def mostrar_chat():
                 )
                 respuesta = _mensaje_videos_recibidos_chat(archivos)
                 st.session_state["paso_datos_chat"] = "regla"
-                st.session_state["mostrar_calibracion_chat"] = True
+                st.session_state["mostrar_calibracion_chat"] = False
                 _agregar_mensaje_chat("user", contenido_usuario)
                 _agregar_mensaje_chat("assistant", respuesta)
                 necesita_actualizar_app = True
@@ -2757,26 +2828,35 @@ st.markdown(
     }
     .block-container {
         color: var(--app-fg) !important;
-        width: 1680px !important;
+        width: 100% !important;
         max-width: 1680px !important;
         margin-left: auto !important;
         margin-right: auto !important;
         box-sizing: border-box !important;
         padding-left: 1.5rem;
         padding-right: 1.5rem;
-        padding-bottom: 1.5rem !important;
+        padding-top: 0.75rem !important;
+        padding-bottom: 0.5rem !important;
     }
     div[data-testid="stNumberInput"] { max-width: 170px !important; }
     div[data-testid="stSelectbox"] { max-width: 230px !important; }
     div[data-testid="stTextInput"] { max-width: 320px !important; }
-    .st-key-historial_conversacion_chat {
-        height: 460px !important;
-        min-height: 460px !important;
+    body .stApp div[data-testid="stLayoutWrapper"][height="460px"]:has(.st-key-historial_conversacion_chat) {
+        height: clamp(120px, calc(100vh - 330px), 460px) !important;
+        height: clamp(120px, calc(100dvh - 330px), 460px) !important;
+        min-height: clamp(120px, calc(100dvh - 330px), 460px) !important;
+        max-height: clamp(120px, calc(100dvh - 330px), 460px) !important;
+    }
+    body .stApp div[data-testid="stVerticalBlock"].st-key-historial_conversacion_chat[height] {
+        height: clamp(120px, calc(100vh - 330px), 460px) !important;
+        height: clamp(120px, calc(100dvh - 330px), 460px) !important;
+        min-height: clamp(120px, calc(100dvh - 330px), 460px) !important;
+        max-height: clamp(120px, calc(100dvh - 330px), 460px) !important;
     }
     .st-key-chat_layout_full_width .st-key-chat_panel {
-        width: 900px !important;
+        width: 100% !important;
         max-width: 900px !important;
-        margin-left: 0 !important;
+        margin-left: auto !important;
         margin-right: auto !important;
     }
     .st-key-chat_layout_with_panel .st-key-chat_panel {
@@ -2805,6 +2885,19 @@ st.markdown(
         max-width: 100% !important;
         overflow-x: hidden !important;
         box-sizing: border-box !important;
+    }
+    body .stApp div[data-testid="stLayoutWrapper"][height="600px"]:has(.st-key-preparacion_video_scroll) {
+        height: min(600px, calc(100vh - 190px)) !important;
+        height: min(600px, calc(100dvh - 190px)) !important;
+        min-height: min(600px, calc(100dvh - 190px)) !important;
+        max-height: min(600px, calc(100dvh - 190px)) !important;
+    }
+    body .stApp div[data-testid="stVerticalBlock"].st-key-preparacion_video_scroll[height] {
+        height: min(600px, calc(100vh - 190px)) !important;
+        height: min(600px, calc(100dvh - 190px)) !important;
+        min-height: min(600px, calc(100dvh - 190px)) !important;
+        max-height: min(600px, calc(100dvh - 190px)) !important;
+        overflow-y: auto !important;
     }
     .st-key-herramientas_calibracion_chat_0 {
         display: none !important;
@@ -3299,6 +3392,99 @@ def mostrar_panel_analisis():
                 )
 
     st.subheader("Datos del experimento")
+    if not st.session_state.get("masas_preparacion_inicializadas", False):
+        if st.session_state.get("masas_confirmadas_chat", False):
+            st.session_state["masa_preparacion_texto"] = (
+                f"{st.session_state['masa_chat_analisis_g']:g}"
+            )
+            st.session_state["sigma_masa_preparacion_texto"] = (
+                f"{st.session_state['sigma_masa_chat_analisis_g']:g}"
+            )
+            st.session_state["masa_resorte_preparacion_texto"] = (
+                f"{st.session_state['masa_resorte_chat_analisis_g']:g}"
+            )
+            st.session_state["sigma_masa_resorte_preparacion_texto"] = (
+                f"{st.session_state['sigma_masa_resorte_chat_analisis_g']:g}"
+            )
+            st.session_state["masa_resorte_desconocida_preparacion"] = bool(
+                st.session_state.get("masa_resorte_aproximada_chat", False)
+            )
+        st.session_state["masas_preparacion_inicializadas"] = True
+
+    st.caption(
+        "Ingresá las masas con sus incertidumbres. Si no conocés la masa del resorte, "
+        "podés marcar la opción para aproximarla a cero."
+    )
+    masa_resorte_desconocida = st.checkbox(
+        "Desconozco la masa del resorte; aproximarla a cero",
+        key="masa_resorte_desconocida_preparacion",
+    )
+    with st.form("form_masas_preparacion", border=False):
+        columna_masa, columna_resorte = st.columns(2)
+        with columna_masa:
+            st.text_input(
+                "Masa colgante (g) *",
+                key="masa_preparacion_texto",
+                placeholder="Ej.: 64,5",
+            )
+            st.text_input(
+                "Incertidumbre de la masa colgante (g) *",
+                key="sigma_masa_preparacion_texto",
+                placeholder="Ej.: 0,1",
+            )
+        with columna_resorte:
+            st.text_input(
+                "Masa del resorte (g) *",
+                key="masa_resorte_preparacion_texto",
+                placeholder="Ej.: 9,7",
+                disabled=masa_resorte_desconocida,
+            )
+            st.text_input(
+                "Incertidumbre de la masa del resorte (g) *",
+                key="sigma_masa_resorte_preparacion_texto",
+                placeholder="Ej.: 0,1",
+                disabled=masa_resorte_desconocida,
+            )
+        guardar_masas = st.form_submit_button(
+            "Guardar masas",
+            type="primary",
+            width="stretch",
+        )
+    if guardar_masas:
+        try:
+            masas_preparacion = _validar_masas_preparacion(
+                st.session_state["masa_preparacion_texto"],
+                st.session_state["sigma_masa_preparacion_texto"],
+                st.session_state["masa_resorte_preparacion_texto"],
+                st.session_state["sigma_masa_resorte_preparacion_texto"],
+                masa_resorte_desconocida=masa_resorte_desconocida,
+            )
+        except ValueError as exc:
+            st.session_state["masas_confirmadas_chat"] = False
+            st.error(str(exc))
+        else:
+            st.session_state["masa_chat_analisis_g"] = masas_preparacion["masa_g"]
+            st.session_state["sigma_masa_chat_analisis_g"] = masas_preparacion[
+                "sigma_masa_g"
+            ]
+            st.session_state["masa_resorte_chat_analisis_g"] = masas_preparacion[
+                "masa_resorte_g"
+            ]
+            st.session_state["sigma_masa_resorte_chat_analisis_g"] = masas_preparacion[
+                "sigma_masa_resorte_g"
+            ]
+            st.session_state["masas_confirmadas_chat"] = True
+            st.session_state["masa_resorte_aproximada_chat"] = masa_resorte_desconocida
+            st.session_state["masa_origen_chat"] = "ingresada en preparación"
+            st.session_state.pop("k_dinamica_chat", None)
+            st.session_state.pop("k_dinamica_ingresada_chat", None)
+            st.session_state.pop("masa_inferida_chat_g", None)
+            st.session_state.pop("firma_masa_inferida_chat", None)
+            if st.session_state.get("paso_datos_chat") in (
+                "fuente_dinamica", "masa", "k", "masa_resorte", "masa_resorte_k"
+            ):
+                st.session_state["paso_datos_chat"] = None
+            st.success("Masas guardadas para el análisis.")
 
     # OBJETIVO 1: calibración espacial con etiquetas numéricas de la regla.
     st.caption(
@@ -3452,11 +3638,11 @@ def mostrar_panel_analisis():
                 else "pendiente de completar"
             )
             datos_cargados.append(f"longitud {longitud_txt}")
-        st.caption("Datos ingresados por el chat: " + "; ".join(datos_cargados) + ".")
+        st.caption("Datos de masas ingresados: " + "; ".join(datos_cargados) + ".")
     else:
         st.caption(
-            "La longitud, las masas y sus incertezas se ingresan por el chat; "
-            "el marcado visual y el seguimiento se configuran acá."
+            "La longitud real y su incerteza se ingresan por el chat; "
+            "las masas, sus incertezas, el marcado y el seguimiento se configuran acá."
         )
     if st.session_state["masas_confirmadas_chat"]:
         sigma_efectiva_g = float(np.hypot(sigma_masa_g, sigma_masa_resorte_g / 3.0))
