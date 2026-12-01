@@ -22,6 +22,9 @@ class IdentidadInterfazTests(unittest.TestCase):
         self.assertIn("--background-color: #000000 !important;", oscuro)
         self.assertIn("--text-color: #f2f2f2 !important;", oscuro)
         self.assertIn("--primary-color: #4fd1c5 !important;", oscuro)
+        self.assertIn("--app-user-bubble: #e5f3f5 !important;", claro)
+        self.assertIn("--app-user-bubble-ink: #14373d !important;", claro)
+        self.assertIn("--app-user-bubble: #17383c !important;", oscuro)
 
     def test_estilos_tema_alcancen_body(self):
         estilos = app._estilos_tema_interfaz("claro")
@@ -31,8 +34,8 @@ class IdentidadInterfazTests(unittest.TestCase):
     def test_selector_tema_tiene_marca_y_botones(self):
         codigo = Path(app.__file__).read_text(encoding="utf-8")
         self.assertIn("marca-laboratorio", codigo)
-        self.assertIn('"Claro"', codigo)
-        self.assertIn('"Oscuro"', codigo)
+        self.assertIn('":material/light_mode:"', codigo)
+        self.assertIn('":material/dark_mode:"', codigo)
         self.assertNotIn('gap="tiny"', codigo)
         self.assertNotIn('st.rerun(scope="fragment")', codigo)
 
@@ -41,6 +44,31 @@ class IdentidadInterfazTests(unittest.TestCase):
         self.assertIn('data-testid="stSegmentedControl"', codigo)
         self.assertIn("input::placeholder", codigo)
         self.assertIn('"app-muted": "#46505c"', codigo)
+        self.assertIn('data-testid="stDownloadButton"', codigo)
+        self.assertIn('data-testid="stChatInput"] > div', codigo)
+        self.assertIn('[role="listbox"]', codigo)
+
+    def test_mensajes_usuario_se_muestran_en_burbuja_diferenciada(self):
+        codigo = Path(app.__file__).read_text(encoding="utf-8")
+        self.assertIn(
+            'div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"])',
+            codigo,
+        )
+        self.assertIn("background: var(--app-user-bubble) !important;", codigo)
+        self.assertIn("width: 100% !important;", codigo)
+        self.assertIn("justify-content: flex-end !important;", codigo)
+        self.assertIn("margin-left: auto !important;", codigo)
+        self.assertIn("align-items: center !important;", codigo)
+        self.assertIn("min-height: 3rem !important;", codigo)
+        self.assertIn("padding: 0.65rem 1rem !important;", codigo)
+        self.assertIn("line-height: 1.45 !important;", codigo)
+        self.assertIn("border-radius: 1rem 1rem 0.25rem 1rem !important;", codigo)
+
+    def test_chat_header_preserves_brand_width_beside_report(self):
+        codigo = Path(app.__file__).read_text(encoding="utf-8")
+        self.assertIn('st.container(key="chat_header")', codigo)
+        self.assertIn(".st-key-chat_layout_with_report .st-key-chat_header h3", codigo)
+        self.assertIn("flex: 0 0 2.5rem !important;", codigo)
 
     def test_cambio_de_tema_no_rompe_el_fragment(self):
         from streamlit.testing.v1 import AppTest
@@ -49,10 +77,239 @@ class IdentidadInterfazTests(unittest.TestCase):
             str(Path(app.__file__)), default_timeout=60
         ).run()
         self.assertEqual(len(aplicacion.exception), 0)
+        historial = aplicacion.get_by_key("historial_conversacion_chat")
+        self.assertTrue(historial.proto.autoscroll)
+        self.assertEqual(
+            aplicacion.button(key="tema_claro_chat").proto.type, "primary"
+        )
+        self.assertEqual(
+            aplicacion.button(key="tema_oscuro_chat").proto.type, "secondary"
+        )
         aplicacion.button(key="tema_oscuro_chat").click().run()
         self.assertEqual(len(aplicacion.exception), 0)
+        self.assertEqual(aplicacion.session_state["tema_interfaz"], "oscuro")
+        self.assertEqual(
+            aplicacion.button(key="tema_claro_chat").proto.type, "secondary"
+        )
+        self.assertEqual(
+            aplicacion.button(key="tema_oscuro_chat").proto.type, "primary"
+        )
         aplicacion.button(key="tema_claro_chat").click().run()
         self.assertEqual(len(aplicacion.exception), 0)
+        self.assertEqual(aplicacion.session_state["tema_interfaz"], "claro")
+        self.assertEqual(
+            aplicacion.button(key="tema_claro_chat").proto.type, "primary"
+        )
+        self.assertEqual(
+            aplicacion.button(key="tema_oscuro_chat").proto.type, "secondary"
+        )
+
+    def test_preparacion_se_abre_desde_el_mensaje_que_recibio_el_video(self):
+        from streamlit.testing.v1 import AppTest
+
+        aplicacion = AppTest.from_file(
+            str(Path(app.__file__)), default_timeout=60
+        ).run()
+        video = SimpleNamespace(
+            file_id="accion-preparacion-test",
+            name="video-test.mp4",
+            size=0,
+            type="video/mp4",
+            getvalue=lambda: b"",
+        )
+        aplicacion.session_state["videos_experimento"] = [video]
+        aplicacion.session_state["conversacion_analisis"] = [
+            {"role": "assistant", "content": app.BIENVENIDA_CHAT},
+            {
+                "role": "assistant",
+                "content": "Etapa anterior.",
+                "acciones_preparacion": True,
+                "etiqueta_accion_preparacion": "Acción anterior",
+            },
+            {"role": "user", "content": "Adjunto video-test.mp4."},
+            {
+                "role": "assistant",
+                "content": "Recibí 1 video(s): video-test.mp4.",
+                "acciones_preparacion": True,
+            },
+        ]
+        aplicacion.run()
+
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertTrue(
+            aplicacion.session_state["conversacion_analisis"][-1][
+                "acciones_preparacion"
+            ]
+        )
+        self.assertIn(
+            "accion_preparacion_mensaje_3",
+            [boton.key for boton in aplicacion.button],
+        )
+        self.assertNotIn(
+            "accion_preparacion_mensaje_1",
+            [boton.key for boton in aplicacion.button],
+        )
+        self.assertNotIn(
+            "abrir_preparacion_video_chat",
+            [boton.key for boton in aplicacion.button],
+        )
+        aplicacion.button(key="accion_preparacion_mensaje_3").click().run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertTrue(aplicacion.session_state["mostrar_calibracion_chat"])
+
+    def test_analisis_en_curso_muestra_solo_el_porcentaje_en_el_chat(self):
+        from streamlit.testing.v1 import AppTest
+
+        aplicacion = AppTest.from_file(
+            str(Path(app.__file__)), default_timeout=60
+        ).run()
+        aplicacion.session_state["conversacion_analisis"] = [
+            {"role": "assistant", "content": app.BIENVENIDA_CHAT},
+            {
+                "role": "assistant",
+                "content": (
+                    "Estoy leyendo los videos y analizando el movimiento. "
+                    "El chat queda disponible cuando termine."
+                ),
+                "tipo": "analisis_en_curso",
+            },
+        ]
+        aplicacion.run()
+
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertEqual(len(aplicacion.status), 0)
+        self.assertEqual(len(aplicacion.progress), 1)
+        self.assertEqual(aplicacion.progress[0].proto.text, "0%")
+
+    def test_acciones_y_descargas_del_informe_se_renderizan_con_iconos(self):
+        from streamlit.testing.v1 import AppTest
+
+        aplicacion = AppTest.from_file(
+            str(Path(app.__file__)), default_timeout=60
+        ).run()
+        with patch.object(app.st, "session_state", aplicacion.session_state):
+            firma = app._firma_analisis_chat([])
+        aplicacion.session_state["ultimo_analisis"] = {
+            "firma": firma,
+            "informe": "Informe de prueba",
+            "resultados": {"videos": []},
+            "archivos": {},
+            "zip": b"",
+            "fallidos": [],
+        }
+        aplicacion.session_state["conversacion_analisis"] = [
+            {"role": "assistant", "content": app.BIENVENIDA_CHAT},
+            {
+                "role": "assistant",
+                "content": "Análisis terminado.",
+                "acciones_analisis": True,
+            },
+        ]
+        aplicacion.run()
+
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertEqual(
+            aplicacion.button(key="accion_informe_mensaje_1").proto.icon,
+            ":material/visibility:",
+        )
+        self.assertEqual(
+            aplicacion.button(key="accion_calibrar_mensaje_1").proto.icon,
+            ":material/tune:",
+        )
+        aplicacion.button(key="accion_informe_mensaje_1").click().run()
+
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertEqual(
+            aplicacion.button(key="cerrar_informe_analisis").proto.icon,
+            ":material/close:",
+        )
+        self.assertEqual(
+            aplicacion.download_button[0].proto.icon,
+            ":material/description:",
+        )
+        self.assertEqual(
+            aplicacion.download_button[1].proto.icon,
+            ":material/data_object:",
+        )
+        self.assertEqual(
+            aplicacion.download_button[2].proto.icon,
+            ":material/archive:",
+        )
+
+    def test_preparacion_renderiza_una_etapa_y_no_permite_saltar_datos(self):
+        from streamlit.testing.v1 import AppTest
+
+        aplicacion = AppTest.from_file(
+            str(Path(app.__file__)), default_timeout=60
+        ).run()
+        video = SimpleNamespace(
+            file_id="etapa-test",
+            name="video-test.mp4",
+            size=0,
+            type="video/mp4",
+            getvalue=lambda: b"",
+        )
+        aplicacion.session_state["videos_experimento"] = [video]
+        aplicacion.session_state["mostrar_calibracion_chat"] = True
+        aplicacion.session_state["etapa_preparacion_chat"] = "regla"
+        aplicacion.run()
+
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertTrue(
+            any("Medí la regla" in item.value for item in aplicacion.subheader)
+        )
+        self.assertFalse(any(item.label == "Método de seguimiento" for item in aplicacion.segmented_control))
+        self.assertEqual(
+            aplicacion.button(key="cerrar_preparacion_video").proto.icon,
+            ":material/close:",
+        )
+        self.assertEqual(
+            aplicacion.button(key="boton_quitar_videos_chat").proto.icon,
+            ":material/restart_alt:",
+        )
+        self.assertEqual(
+            aplicacion.button(key="etapa_preparacion_siguiente").proto.icon,
+            ":material/arrow_forward:",
+        )
+
+        aplicacion.button(key="etapa_preparacion_siguiente").click().run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertEqual(
+            aplicacion.session_state["etapa_preparacion_chat"], "regla"
+        )
+        aplicacion.session_state["etapa_preparacion_chat"] = "datos"
+        aplicacion.run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        aplicacion.button(key="elegir_k_preparacion").click().run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertIsNone(aplicacion.session_state["paso_datos_chat"])
+        self.assertEqual(
+            aplicacion.button(key="etapa_preparacion_anterior").proto.icon,
+            ":material/arrow_back:",
+        )
+        self.assertTrue(
+            any(item.label == "Constante elástica k (N/m) *" for item in aplicacion.text_input)
+        )
+        self.assertTrue(
+            any(item.label == "Incertidumbre de k (N/m) *" for item in aplicacion.text_input)
+        )
+        self.assertNotIn(
+            "Guardar k y estimar masa colgante",
+            [boton.label for boton in aplicacion.button],
+        )
+        self.assertFalse(
+            any(item.label == "Masa colgante (g) *" for item in aplicacion.text_input)
+        )
+        aplicacion.button(key="elegir_masas_preparacion").click().run()
+        self.assertEqual(len(aplicacion.exception), 0)
+        self.assertTrue(
+            any(item.label == "Masa colgante (g) *" for item in aplicacion.text_input)
+        )
+        self.assertNotIn("Guardar masas", [boton.label for boton in aplicacion.button])
+        for etapa in ("seguimiento", "fps", "confirmacion"):
+            aplicacion.session_state["etapa_preparacion_chat"] = etapa
+            aplicacion.run()
+            self.assertEqual(len(aplicacion.exception), 0, etapa)
 
     def test_bienvenida_sin_emojis(self):
         self.assertNotIn("➕", app.BIENVENIDA_CHAT)
@@ -354,6 +611,10 @@ class ClasificacionChatTests(unittest.TestCase):
             {"role": "user", "content": "Tienes otra respuesta?"},
         ])
         self.assertIn('href="#pregunta-chat-1"', salida)
+        self.assertIn('aria-label="Historial del chat"', salida)
+        self.assertIn('class="chat-history-icon"', salida)
+        self.assertNotIn(">Historial</span>", salida)
+        self.assertIn('class="chat-question-index-items"', salida)
         self.assertIn('aria-label="Ir a la pregunta 1"', salida)
         self.assertIn(">1</a>", salida)
         self.assertIn('href="#pregunta-chat-3"', salida)
@@ -384,20 +645,18 @@ class LongitudesChatTests(unittest.TestCase):
 
 
 class GuiaCargaVideoTests(unittest.TestCase):
-    def test_separa_requisitos_de_extras_al_recibir_videos(self):
+    def test_mensaje_de_videos_guia_la_primera_etapa_sin_listar_todo(self):
         archivo = SimpleNamespace(name="oscilacion.mp4")
 
         mensaje = app._mensaje_videos_recibidos_chat([archivo])
 
-        self.assertIn("**Obligatorio para analizar:**", mensaje)
-        self.assertIn("marcar dos puntos de la regla", mensaje)
-        self.assertIn("masa colgante **o**", mensaje)
-        self.assertIn("confirmar los FPS", mensaje)
-        self.assertIn("**Extras opcionales:**", mensaje)
-        self.assertIn("comprobación estática", mensaje)
-        self.assertIn("escala externa para comparar", mensaje)
+        self.assertIn("Vamos paso a paso.", mensaje)
+        self.assertIn("distancia entre dos marcas de la regla", mensaje)
+        self.assertIn("30 ± 0,1 cm", mensaje)
         self.assertIn("Abrir preparación del video", mensaje)
-        self.assertIn("completar la masa colgante", mensaje)
+        self.assertIn("Después configuramos el seguimiento", mensaje)
+        self.assertIn("más adelante elegís ingresar las masas o una `k` medida", mensaje)
+        self.assertNotIn("**Obligatorio para analizar:**", mensaje)
 
 
 class MasasPreparacionTests(unittest.TestCase):
@@ -431,6 +690,89 @@ class MasasPreparacionTests(unittest.TestCase):
                     app._validar_masas_preparacion(
                         masa, "0.1", "9.7", "0.2"
                     )
+
+
+class KPreparacionTests(unittest.TestCase):
+    def test_valida_k_y_masa_del_resorte_opcional(self):
+        resultado = app._validar_k_preparacion("12,4", "0", "9,7", "0,1")
+
+        self.assertEqual(
+            resultado,
+            {
+                "k_n_m": 12.4,
+                "sigma_k_n_m": 0.0,
+                "masa_resorte_g": 9.7,
+                "sigma_masa_resorte_g": 0.1,
+            },
+        )
+        desconocida = app._validar_k_preparacion(
+            "12,4", "0,3", "", "", masa_resorte_desconocida=True
+        )
+        self.assertEqual(desconocida["masa_resorte_g"], 0.0)
+        self.assertEqual(desconocida["sigma_masa_resorte_g"], 0.0)
+
+    def test_rechaza_k_invalida_o_incerteza_faltante(self):
+        for k, sigma_k in (("", "0,3"), ("0", "0,3"), ("12,4", ""), ("12,4", "-0,1")):
+            with self.subTest(k=k, sigma_k=sigma_k):
+                with self.assertRaises(ValueError):
+                    app._validar_k_preparacion(k, sigma_k, "9,7", "0,1")
+
+    def test_guardar_k_conserva_la_estimacion_de_masa_en_estado(self):
+        estado = {}
+        estimacion = app.ufloat(0.075, 0.001)
+        with patch.object(app.st, "session_state", estado):
+            app._guardar_masa_inferida_desde_k_chat(
+                12.4, 0.3, 9.7, 0.1, estimacion, []
+            )
+
+        self.assertAlmostEqual(estado["masa_chat_analisis_g"], 75.0)
+        self.assertAlmostEqual(estado["sigma_masa_chat_analisis_g"], 1.0)
+        self.assertEqual(estado["k_dinamica_chat"], (12.4, 0.3))
+        self.assertEqual(estado["masa_resorte_chat_analisis_g"], 9.7)
+
+    def test_continuar_etapa_guarda_masas_ingresadas(self):
+        estado = {
+            "modo_datos_dinamica_chat": "masa",
+            "masa_preparacion_texto": "64,5",
+            "sigma_masa_preparacion_texto": "0,1",
+            "masa_resorte_preparacion_texto": "9,7",
+            "sigma_masa_resorte_preparacion_texto": "0,2",
+            "masa_resorte_desconocida_preparacion": False,
+            "masas_confirmadas_chat": False,
+        }
+        with patch.object(app.st, "session_state", estado):
+            error = app._guardar_datos_dinamicos_preparacion([])
+
+        self.assertIsNone(error)
+        self.assertTrue(estado["masas_confirmadas_chat"])
+        self.assertEqual(estado["masa_chat_analisis_g"], 64.5)
+        self.assertEqual(estado["sigma_masa_chat_analisis_g"], 0.1)
+        self.assertEqual(estado["masa_resorte_chat_analisis_g"], 9.7)
+
+    def test_continuar_etapa_infiere_masa_desde_k(self):
+        estado = {
+            "modo_datos_dinamica_chat": "k",
+            "k_preparacion_texto": "12,4",
+            "sigma_k_preparacion_texto": "0,3",
+            "masa_resorte_preparacion_texto": "",
+            "sigma_masa_resorte_preparacion_texto": "",
+            "masa_resorte_desconocida_preparacion": True,
+            "masas_confirmadas_chat": False,
+        }
+        diagnosticos = [{"estado": "aceptable"}]
+        with patch.object(app.st, "session_state", estado), patch.object(
+            app, "_obtener_diagnosticos_chat", return_value=(diagnosticos, [])
+        ), patch.object(
+            app, "_inferir_masa_colgante_chat",
+            return_value=app.ufloat(0.075, 0.001),
+        ), patch.object(app, "_firma_ajuste_chat", return_value="ajuste"):
+            error = app._guardar_datos_dinamicos_preparacion([])
+
+        self.assertIsNone(error)
+        self.assertTrue(estado["masas_confirmadas_chat"])
+        self.assertEqual(estado["masa_inferida_chat_g"], (75.0, 1.0))
+        self.assertEqual(estado["k_dinamica_chat"], (12.4, 0.3))
+        self.assertEqual(estado["masa_resorte_chat_analisis_g"], 0.0)
 
 
 class FirmasChatTests(unittest.TestCase):
@@ -553,6 +895,93 @@ class FirmasChatTests(unittest.TestCase):
             self.assertIsNotNone(mensaje)
             self.assertIn("fps", mensaje.lower())
             self.assertFalse(self.estado.get("analisis_ocupado", False))
+
+    def test_preparacion_avanza_solo_al_completar_cada_etapa(self):
+        with patch.object(app.st, "session_state", self.estado):
+            self.estado["firma_regla_confirmada_chat"] = (
+                app._firma_calibracion_datos_chat([self.video])
+            )
+            self.estado["masas_confirmadas_chat"] = False
+            self.estado["modo_datos_dinamica_chat"] = None
+            self.assertEqual(
+                app._primera_etapa_preparacion_pendiente([self.video]),
+                "datos",
+            )
+
+            self.estado["modo_datos_dinamica_chat"] = "masa"
+            self.estado["masa_origen_chat"] = "ingresada en preparación"
+            self.estado["masas_confirmadas_chat"] = True
+            self.estado["fps_declarados_confirmados_chat"] = False
+            self.assertEqual(
+                app._primera_etapa_preparacion_pendiente([self.video]),
+                "fps",
+            )
+
+            self.estado["fps_declarados_confirmados_chat"] = True
+            self.assertEqual(
+                app._primera_etapa_preparacion_pendiente([self.video]),
+                "confirmacion",
+            )
+
+    def test_elegir_k_desde_preparacion_encamina_el_chat_y_descarta_masas_previas(self):
+        with patch.object(app.st, "session_state", self.estado):
+            self.estado["modo_datos_dinamica_chat"] = "masa"
+            self.estado["masas_confirmadas_chat"] = True
+            self.estado["k_dinamica_chat"] = (12.4, 0.3)
+            app._seleccionar_modo_dinamica_preparacion("k")
+
+            self.assertEqual(self.estado["modo_datos_dinamica_chat"], "k")
+            self.assertIsNone(self.estado["paso_datos_chat"])
+            self.assertFalse(self.estado["masas_confirmadas_chat"])
+            self.assertNotIn("k_dinamica_chat", self.estado)
+
+    def test_avanzar_etapa_cierra_panel_y_publica_accion_para_la_siguiente(self):
+        with patch.object(app.st, "session_state", self.estado):
+            self.estado["mostrar_calibracion_chat"] = True
+            app._avanzar_etapa_preparacion_chat("datos")
+
+        self.assertEqual(self.estado["etapa_preparacion_chat"], "datos")
+        self.assertFalse(self.estado["mostrar_calibracion_chat"])
+        self.assertEqual(self.estado["paso_datos_chat"], None)
+        self.assertEqual(
+            self.estado["conversacion_analisis"][-1]["etiqueta_accion_preparacion"],
+            "Ingresar datos",
+        )
+
+    def test_longitud_completada_no_salta_al_pedido_de_masas(self):
+        self.estado["firma_masas_chat"] = (self.video.file_id,)
+        self.estado["paso_datos_chat"] = "regla"
+        self.estado["masas_confirmadas_chat"] = False
+        with patch.object(app.st, "session_state", self.estado):
+            respuesta = app.responder_chat_inicial("30 ± 0,1 cm")
+
+        self.assertIn("seguimiento", respuesta)
+        self.assertNotIn("Respondé **masa** o **k**", respuesta)
+        self.assertIsNone(self.estado["paso_datos_chat"])
+
+    def test_ruta_k_por_chat_sigue_estimando_la_masa_colgante(self):
+        self.estado["firma_masas_chat"] = (self.video.file_id,)
+        with patch.object(app.st, "session_state", self.estado), patch.object(
+            app, "_inferir_masa_colgante_chat",
+            return_value=app.ufloat(0.075, 0.001),
+        ), patch.object(app, "_firma_ajuste_chat", return_value="ajuste"):
+            self.estado["firma_regla_confirmada_chat"] = (
+                app._firma_calibracion_datos_chat([self.video])
+            )
+            app._seleccionar_modo_dinamica_preparacion("k")
+            self.estado["paso_datos_chat"] = "k"
+            respuesta_k = app.responder_chat_inicial("k = 12,4 ± 0,3 N/m")
+            self.assertIn("masa del resorte", respuesta_k)
+            self.assertEqual(self.estado["paso_datos_chat"], "masa_resorte_k")
+
+            respuesta_masa_resorte = app.responder_chat_inicial("9,7 ± 0,1 g")
+
+        self.assertIn("Listo", respuesta_masa_resorte)
+        self.assertTrue(self.estado["masas_confirmadas_chat"])
+        self.assertEqual(
+            self.estado["masa_origen_chat"], "inferida desde k dinámica medida"
+        )
+        self.assertAlmostEqual(self.estado["masa_chat_analisis_g"], 75.0)
 
     def test_pedido_analizar_por_chat_usa_la_misma_validacion(self):
         with patch.object(app, "_obtener_diagnosticos_chat", return_value=([], [])), patch.object(

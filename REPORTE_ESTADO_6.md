@@ -32,9 +32,18 @@
 - Se ajustó el ancho fijo del chat según el panel abierto y se ocultó la barra visible del índice de preguntas, conservando su desplazamiento.
 - El alcance de estos cambios es la interfaz y el flujo de interacción; no se modificaron los cálculos físicos ni los algoritmos de tracking.
 
+## Actualización del 1 de diciembre
+
+- Se completó el flujo de preparación del video por etapas. Al confirmar una etapa, el panel se cierra y el chat indica cuál es el siguiente dato que necesita. La etapa de datos ofrece formularios separados para ingresar masas o una `k` medida; confirmar y continuar guarda los valores.
+- Se mejoraron los controles del flujo y del informe con iconos. El porcentaje del análisis se muestra en el mensaje del chat y no se abre un panel de progreso separado. El mensaje final ofrece las acciones para ver el informe o volver a calibrar, y el informe incluye descargas identificadas con iconos.
+- Se ajustaron los botones de modo claro/oscuro y el contraste de los controles en modo claro. También se adaptó el encabezado del chat para conservar visible la marca cuando el informe está abierto, sin reducir el panel del informe.
+- El historial ahora se identifica con un icono accesible en lugar del rótulo «Historial». Los mensajes escritos por el usuario aparecen en burbujas a la derecha, con el texto centrado verticalmente y la esquina inferior derecha menos redondeada.
+- Al enviar un mensaje desde una posición anterior del historial, el chat vuelve automáticamente al final para mostrar la conversación más reciente.
+- Se actualizó el README para describir la preparación por etapas y el ingreso de masas o `k`.
+
 ## Estado actual
 
-La interfaz combina el chat con un panel lateral de preparación o de informe. El chat se centra al cerrar los paneles, conserva su historial con desplazamiento propio y ofrece acciones para volver a la calibración o abrir el informe desde el mensaje final.
+La interfaz combina el chat con un panel lateral de preparación o de informe. El chat se centra al cerrar los paneles, conserva su historial con desplazamiento propio y vuelve al final al enviar un mensaje. El historial se identifica con un icono; los mensajes del usuario se distinguen con burbujas alineadas a la derecha. El mensaje final ofrece acciones para volver a la calibración o abrir el informe.
 
 La calibración espacial permite marcar con el mouse dos extremos de una distancia conocida en el primer cuadro. El tercer clic reinicia la selección. Los selectores de la regla y del punto de seguimiento se pueden ampliar; las marcas se mantienen sincronizadas entre la vista grande y la normal.
 
@@ -62,3 +71,7 @@ La sintaxis de `app.py` se verificó con `ast.parse` y `git diff --check` no det
 ## Verificación de cambios del 27 de noviembre
 
 La sintaxis de `app.py` y `git diff --check` se verificaron. No se abrió la interfaz en navegador ni se ejecutó un análisis de video. A pedido del usuario, no se dejó el archivo de prueba de interfaz añadido durante el trabajo.
+
+## Verificación de cambios del 1 de diciembre
+
+Las 87 pruebas de `tests/test_chat_ui.py` pasaron; también se verificaron la compilación de `app.py` y `tests/test_chat_ui.py`, y `git diff --check`. En la interfaz, se comprobó que al enviar un mensaje desde arriba del historial, el desplazamiento vuelve al final. No se ejecutó un análisis de video.

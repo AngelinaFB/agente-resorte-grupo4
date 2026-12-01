@@ -51,15 +51,24 @@ Desde la carpeta `agente-resorte`, arrancá la interfaz:
 ```
 
 La interfaz combina el chat con un panel lateral de preparación o de informe. Adjuntá
-uno o varios videos con el botón **➕** del cuadro de mensaje. En la preparación, marcá
-con clic los dos extremos de la regla en el cuadro de referencia y el punto de la masa
-en cada video. **Ampliar cuadro** abre una vista mayor para hacer esas selecciones.
-La longitud de la regla, las masas y sus incertezas se ingresan por el chat; no hace
-falta repetirlas en otros campos. Después tocá **Confirmar marcado y analizar**. Si
-faltan marcas o datos, el chat indica qué completar; cuando todo está listo, la
-preparación se oculta y el chat muestra que empezó el análisis. También podés elegir
-el método MOG2, que no requiere marcar la masa. Escribí **calibrar** para volver a
-abrir la preparación si hace falta. Las opciones avanzadas del análisis no se muestran.
+uno o varios videos con el botón **➕** del cuadro de mensaje; la respuesta del chat
+incluye el botón **Abrir preparación del video**. La preparación avanza por etapas:
+calibrar la regla, configurar el seguimiento, ingresar las masas o una `k`
+medida, confirmar los FPS y revisar el análisis. **Ampliar cuadro** abre una vista mayor
+para marcar los extremos de la regla y, si elegís el seguimiento por punto, la masa en
+cada video. También podés elegir MOG2, que no requiere marcar la masa.
+
+En la etapa de datos, **Ingresar masas** abre el formulario para ingresar las masas y
+sus incertezas; **Ingresar k** abre otro formulario para la constante elástica, su
+incerteza y la masa del resorte opcional. Al guardar k, la masa colgante se estima a
+partir del seguimiento de los videos; si desconocés la masa del resorte, podés
+aproximarla a cero. La longitud real de la regla también se informa por chat, o se
+calcula a partir de las etiquetas ingresadas en la preparación. Las masas o k se validan
+y guardan al tocar **Confirmar etapa y continuar**; el panel se cierra y el chat indica
+cuál es el paso siguiente. Al final, tocá **Confirmar marcado y analizar**. Si faltan
+marcas o datos, el chat y el panel indican qué completar.
+Escribí **calibrar** para volver a abrir la preparación si hace falta. Las opciones
+avanzadas del análisis no se muestran.
 
 Sin videos ni informe se muestra únicamente el chat. El historial tiene
 desplazamiento propio, el cuadro para escribir queda integrado abajo dentro del
@@ -68,8 +77,9 @@ disposición está fijada para pantallas de 1920 × 1080: el ancho de la app es
 1680 px; el chat mide 900 px cuando no hay panel, 700 px junto a la preparación y
 560 px junto al informe, que recibe más espacio horizontal. El historial tiene 460 px
 de alto. La preparación y el informe tienen desplazamiento vertical propio; sus
-botones de cierre ocultan el panel y centran el chat. Al terminar, el mensaje del chat
-muestra el resumen y las acciones **Ver informe** y **Volver a calibrar**. El detalle,
+botones de cierre ocultan el panel y centran el chat. Al terminar, el informe queda
+oculto y el mensaje del chat muestra el resumen y las acciones **Ver informe** y
+**Volver a calibrar**. El detalle,
 los gráficos y las descargas del informe, el JSON o un ZIP aparecen en un panel lateral.
 Podés preguntar por cualquier magnitud (período, ω, γ, k, amplitudes, energías).
 Las preguntas sobre física se responden con la bibliografía de la cátedra y sus citas.

@@ -47,6 +47,9 @@ _PALETA_INTERFAZ = {
         "app-border-strong": "#9aa5b3",
         "app-accent": "#0f5c6b",
         "app-accent-ink": "#ffffff",
+        "app-user-bubble": "#e5f3f5",
+        "app-user-bubble-ink": "#14373d",
+        "app-user-bubble-border": "#c6e0e4",
         "app-ok": "#1f7a4d",
         "app-danger": "#a3342b",
         "background-color": "#f6f7f9",
@@ -65,6 +68,9 @@ _PALETA_INTERFAZ = {
         "app-border-strong": "#4a4a4a",
         "app-accent": "#4fd1c5",
         "app-accent-ink": "#001014",
+        "app-user-bubble": "#17383c",
+        "app-user-bubble-ink": "#edfafa",
+        "app-user-bubble-border": "#24575c",
         "app-ok": "#5bd39a",
         "app-danger": "#ff8a80",
         "background-color": "#000000",
@@ -93,6 +99,10 @@ def _inyectar_tema_interfaz():
     st.markdown(_estilos_tema_interfaz(tema), unsafe_allow_html=True)
 
 
+def _seleccionar_tema_interfaz(tema):
+    st.session_state["tema_interfaz"] = tema
+
+
 _inyectar_tema_interfaz()
 
 AVATAR_LABORATORIO = ":material/science:"
@@ -115,6 +125,7 @@ claves_anteriores = {
 }
 for clave, valor_inicial in {
     "mostrar_calibracion_chat": False,
+    "etapa_preparacion_chat": "regla",
     "informe_analisis_abierto": False,
     "longitud_regla_chat_m": None,
     "sigma_longitud_regla_chat_m": None,
@@ -155,6 +166,8 @@ for clave, valor_inicial in {
     "masa_resorte_preparacion_texto": "",
     "sigma_masa_resorte_preparacion_texto": "",
     "masa_resorte_desconocida_preparacion": False,
+    "k_preparacion_texto": "",
+    "sigma_k_preparacion_texto": "",
     "masas_preparacion_inicializadas": False,
     "modo_datos_dinamica_chat": None,
     "k_dinamica_chat": None,
@@ -280,6 +293,7 @@ def _limpiar_estado_videos_chat(videos_anteriores=()):
     """Descarta resultados y datos ligados a los videos que se reemplazan."""
     for mensaje in st.session_state.get("conversacion_analisis", []):
         mensaje.pop("acciones_analisis", None)
+        mensaje.pop("acciones_preparacion", None)
         mensaje.pop("imagenes", None)
         mensaje.pop("firma_analisis", None)
     for video in videos_anteriores or []:
@@ -290,16 +304,19 @@ def _limpiar_estado_videos_chat(videos_anteriores=()):
     for clave in (
         "vista_tracking", "trayectorias_chat", "diagnosticos_chat",
         "clave_diagnosticos_chat", "ultimo_analisis", "error_analisis",
-        "indice_video_tracking", "paso_datos_chat", "masas_confirmadas_chat",
+        "indice_video_tracking", "paso_datos_chat", "etapa_preparacion_chat",
+        "masas_confirmadas_chat",
         "longitud_confirmada_chat", "modo_datos_dinamica_chat", "k_dinamica_chat",
         "masa_origen_chat", "k_dinamica_ingresada_chat", "masa_inferida_chat_g",
         "masa_resorte_aproximada_chat", "firma_masas_chat",
         "masa_preparacion_texto", "sigma_masa_preparacion_texto",
         "masa_resorte_preparacion_texto", "sigma_masa_resorte_preparacion_texto",
-        "masa_resorte_desconocida_preparacion", "masas_preparacion_inicializadas",
+        "masa_resorte_desconocida_preparacion", "k_preparacion_texto",
+        "sigma_k_preparacion_texto", "masas_preparacion_inicializadas",
         "firma_regla_confirmada_chat", "firma_masa_inferida_chat",
         "confirmar_calibracion_advertencias_chat", "firma_calibracion_confirmada_chat",
-        "longitud_unidad_chat", "fps_origen_chat", "fps_modo_chat", "fps_declarados_confirmados_chat",
+        "longitud_unidad_chat", "fps_origen_chat", "fps_modo_chat",
+        "fuente_fps_preparacion", "fps_declarados_confirmados_chat",
         "etiqueta1_regla_chat_texto", "etiqueta2_regla_chat_texto",
         "sigma_longitud_total_regla_chat_texto", "sigma_etiqueta1_regla_chat_texto",
         "sigma_etiqueta2_regla_chat_texto", "etiquetas_regla_chat",
@@ -354,9 +371,15 @@ def _indice_preguntas_chat(conversacion):
     if not enlaces:
         return ""
     return (
-        '<nav class="chat-question-index" aria-label="Índice de preguntas">'
+        '<nav class="chat-question-index" aria-label="Historial del chat">'
+        '<span class="chat-question-index-title" title="Historial del chat" aria-hidden="true">'
+        '<svg class="chat-history-icon" viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8.29V3H1v9h9v-2H4.71l2.34-2.34A7 7 0 1 1 5 12H3Z"/>'
+        '<path d="M11 7h2v5.2l3.5 2.1-1 1.65-4.5-2.7V7Z"/>'
+        '</svg></span>'
+        '<div class="chat-question-index-items">'
         + "".join(enlaces)
-        + "</nav>"
+        + "</div></nav>"
     )
 
 
@@ -388,8 +411,10 @@ def _resumen_analisis_chat(analisis):
     for nombre, error in analisis.get("fallidos", []):
         lineas.append(f"- **{nombre}:** no se pudo analizar ({error}).")
     lineas.append(
-        "Los botones de abajo permiten descargar el informe, el JSON y el ZIP; "
-        "preguntame por cualquier magnitud para ver el valor exacto."
+        "Los botones de abajo permiten descargar el informe, el JSON y el ZIP. "
+        "Puedo responder consultas puntuales sobre los resultados, por ejemplo: "
+        "**¿Cuál fue el período del Video 1?**, **¿qué valor de k dio el análisis?** "
+        "o **¿qué energía cinética se obtuvo?**"
     )
     return "\n".join(lineas)
 
@@ -398,25 +423,11 @@ def _mensaje_videos_recibidos_chat(archivos):
     nombres = ", ".join(f"**{archivo.name}**" for archivo in archivos)
     return (
         f"Recibí {len(archivos)} video(s): {nombres}.\n\n"
-        "**Obligatorio para analizar:**\n"
-        "- marcar dos puntos de la regla y decir la distancia real entre ellos, con "
-        "incertidumbre (por chat, por ejemplo: **30 ± 0,1 cm**);\n"
-        "- seleccionar la masa en cada video, o elegir **MOG2** para el seguimiento "
-        "automático;\n"
-        "- indicar la masa colgante **o** una constante elástica `k` medida "
-        "independientemente, y la masa del resorte (si no la conocés, podés decir "
-        "**desconozco** para aproximarla a cero);\n"
-        "- confirmar los FPS que informa el archivo como no verificados, o aportar "
-        "FPS verificados con una referencia temporal.\n\n"
-        "**Extras opcionales:**\n"
-        "- datos de masas y elongaciones para una comprobación estática "
-        "(al menos 3 pares);\n"
-        "- una escala externa para comparar, que no se usa en el cálculo.\n\n"
-        "El chat queda como vista principal. Usá **Abrir preparación del video** "
-        "para marcar la regla y la masa en cada video, y completar la masa colgante "
-        "y la del resorte en **Datos del experimento**. La longitud real de la regla "
-        "se ingresa por chat; si usarás `k` en lugar de la masa colgante, indicála "
-        "por chat. En preparación también podés revisar los FPS."
+        "Vamos paso a paso. Primero, medí la distancia entre dos marcas de la regla, "
+        "decime su longitud real con incerteza (por ejemplo, **30 ± 0,1 cm**) y marcá "
+        "ambos extremos en **Abrir preparación del video**. Después configuramos el "
+        "seguimiento; más adelante elegís ingresar las masas o una `k` medida y "
+        "confirmás los FPS. El chat te va guiando en cada etapa."
     )
 
 
@@ -426,9 +437,11 @@ def _preparar_analisis_chat(videos_actuales):
     if pendientes:
         faltantes = "\n".join(f"- {pendiente.capitalize()}" for pendiente in pendientes)
         st.session_state["mostrar_calibracion_chat"] = True
-        if not st.session_state.get("longitud_confirmada_chat", False):
+        etapa = _primera_etapa_preparacion_pendiente(videos_actuales)
+        st.session_state["etapa_preparacion_chat"] = etapa
+        if etapa == "regla":
             st.session_state["paso_datos_chat"] = "regla"
-        elif not st.session_state.get("masas_confirmadas_chat", False):
+        elif etapa == "datos" and not st.session_state.get("modo_datos_dinamica_chat"):
             st.session_state["paso_datos_chat"] = "fuente_dinamica"
         return (
             "Anoté los datos. Todavía falta completar antes de analizar:\n"
@@ -502,6 +515,27 @@ def _inferir_masa_colgante_chat(k_n_m, sigma_k, masa_resorte_g, sigma_resorte_g,
     )
     estimacion = ufloat(promedio.n, float(np.hypot(promedio.s, dispersion)))
     return estimacion
+
+
+def _guardar_masa_inferida_desde_k_chat(
+    k_n_m, sigma_k, masa_resorte_g, sigma_resorte_g, estimacion, videos_actuales
+):
+    st.session_state["masa_chat_analisis_g"] = estimacion.n * 1000.0
+    st.session_state["sigma_masa_chat_analisis_g"] = estimacion.s * 1000.0
+    st.session_state["masa_inferida_chat_g"] = (
+        estimacion.n * 1000.0,
+        estimacion.s * 1000.0,
+    )
+    st.session_state["masa_origen_chat"] = "inferida desde k dinámica medida"
+    st.session_state["firma_masa_inferida_chat"] = _firma_ajuste_chat(videos_actuales)
+    st.session_state["k_dinamica_chat"] = (k_n_m, sigma_k)
+    st.session_state["k_dinamica_ingresada_chat"] = {
+        "valor": k_n_m,
+        "incerteza": sigma_k,
+        "unidad": "N/m",
+    }
+    st.session_state["masa_resorte_chat_analisis_g"] = masa_resorte_g
+    st.session_state["sigma_masa_resorte_chat_analisis_g"] = sigma_resorte_g
 
 
 def _firma_ajuste_chat(videos_actuales):
@@ -623,10 +657,13 @@ def _pendientes_masas_chat():
     sigma_resorte = _float_opcional(st.session_state.get("sigma_masa_resorte_chat_analisis_g"))
     if origen == "inferida desde k dinámica medida":
         k_datos = st.session_state.get("k_dinamica_ingresada_chat")
+        k_valor = _float_opcional(k_datos.get("valor")) if k_datos else None
+        sigma_k = _float_opcional(k_datos.get("incerteza")) if k_datos else None
         if (
-            not k_datos
-            or not _float_opcional(k_datos.get("valor"))
-            or not _float_opcional(k_datos.get("incerteza"))
+            k_valor is None
+            or k_valor <= 0
+            or sigma_k is None
+            or sigma_k < 0
             or not st.session_state.get("masa_inferida_chat_g")
         ):
             pendientes.append("completá la k dinámica con su incerteza para inferir la masa")
@@ -674,6 +711,123 @@ def _validar_masas_preparacion(
         "masa_resorte_g": masa_resorte,
         "sigma_masa_resorte_g": sigma_masa_resorte,
     }
+
+
+def _validar_k_preparacion(
+    k_texto,
+    sigma_k_texto,
+    masa_resorte_texto,
+    sigma_masa_resorte_texto,
+    masa_resorte_desconocida=False,
+):
+    k = _float_opcional(k_texto)
+    sigma_k = _float_opcional(sigma_k_texto)
+    if k is None or k <= 0:
+        raise ValueError("ingresá una constante k positiva en N/m")
+    if sigma_k is None or sigma_k < 0:
+        raise ValueError("ingresá la incertidumbre de k en N/m")
+
+    if masa_resorte_desconocida:
+        masa_resorte = 0.0
+        sigma_masa_resorte = 0.0
+    else:
+        masa_resorte = _float_opcional(masa_resorte_texto)
+        sigma_masa_resorte = _float_opcional(sigma_masa_resorte_texto)
+        if masa_resorte is None or masa_resorte < 0:
+            raise ValueError(
+                "ingresá la masa del resorte en gramos o marcá que la desconocés"
+            )
+        if sigma_masa_resorte is None or sigma_masa_resorte < 0:
+            raise ValueError("ingresá la incertidumbre de la masa del resorte en gramos")
+
+    return {
+        "k_n_m": k,
+        "sigma_k_n_m": sigma_k,
+        "masa_resorte_g": masa_resorte,
+        "sigma_masa_resorte_g": sigma_masa_resorte,
+    }
+
+
+def _guardar_datos_dinamicos_preparacion(videos):
+    modo = st.session_state.get("modo_datos_dinamica_chat")
+    st.session_state["masas_confirmadas_chat"] = False
+
+    if modo == "masa":
+        try:
+            datos = _validar_masas_preparacion(
+                st.session_state["masa_preparacion_texto"],
+                st.session_state["sigma_masa_preparacion_texto"],
+                st.session_state["masa_resorte_preparacion_texto"],
+                st.session_state["sigma_masa_resorte_preparacion_texto"],
+                masa_resorte_desconocida=st.session_state.get(
+                    "masa_resorte_desconocida_preparacion", False
+                ),
+            )
+        except ValueError as exc:
+            return str(exc)
+
+        st.session_state["masa_chat_analisis_g"] = datos["masa_g"]
+        st.session_state["sigma_masa_chat_analisis_g"] = datos["sigma_masa_g"]
+        st.session_state["masa_resorte_chat_analisis_g"] = datos["masa_resorte_g"]
+        st.session_state["sigma_masa_resorte_chat_analisis_g"] = (
+            datos["sigma_masa_resorte_g"]
+        )
+        st.session_state["masa_resorte_aproximada_chat"] = (
+            st.session_state.get("masa_resorte_desconocida_preparacion", False)
+        )
+        st.session_state["masa_origen_chat"] = "ingresada en preparación"
+        st.session_state.pop("k_dinamica_chat", None)
+        st.session_state.pop("k_dinamica_ingresada_chat", None)
+        st.session_state.pop("masa_inferida_chat_g", None)
+        st.session_state.pop("firma_masa_inferida_chat", None)
+    elif modo == "k":
+        try:
+            datos = _validar_k_preparacion(
+                st.session_state["k_preparacion_texto"],
+                st.session_state["sigma_k_preparacion_texto"],
+                st.session_state["masa_resorte_preparacion_texto"],
+                st.session_state["sigma_masa_resorte_preparacion_texto"],
+                masa_resorte_desconocida=st.session_state.get(
+                    "masa_resorte_desconocida_preparacion", False
+                ),
+            )
+        except ValueError as exc:
+            return str(exc)
+
+        diagnosticos, errores_tracking = _obtener_diagnosticos_chat(videos)
+        if errores_tracking:
+            return (
+                "No pude analizar el seguimiento para estimar la masa: "
+                + "; ".join(errores_tracking)
+            )
+        try:
+            masa_inferida = _inferir_masa_colgante_chat(
+                datos["k_n_m"],
+                datos["sigma_k_n_m"],
+                datos["masa_resorte_g"],
+                datos["sigma_masa_resorte_g"],
+                diagnosticos,
+            )
+        except ValueError as exc:
+            return f"No pude estimar una masa colgante válida: {exc}"
+
+        _guardar_masa_inferida_desde_k_chat(
+            datos["k_n_m"],
+            datos["sigma_k_n_m"],
+            datos["masa_resorte_g"],
+            datos["sigma_masa_resorte_g"],
+            masa_inferida,
+            videos,
+        )
+        st.session_state["masa_resorte_aproximada_chat"] = (
+            st.session_state.get("masa_resorte_desconocida_preparacion", False)
+        )
+    else:
+        return "Elegí si vas a ingresar las masas o una k medida."
+
+    st.session_state["masas_confirmadas_chat"] = True
+    st.session_state["paso_datos_chat"] = None
+    return None
 
 
 def _firma_calibracion_datos_chat(videos=None):
@@ -751,6 +905,161 @@ def _pendientes_fps_chat():
     return []
 
 
+ETAPAS_PREPARACION_CHAT = (
+    "regla",
+    "seguimiento",
+    "datos",
+    "fps",
+    "confirmacion",
+)
+
+TITULOS_ETAPAS_PREPARACION_CHAT = {
+    "regla": "Medí la regla",
+    "seguimiento": "Configurá el seguimiento",
+    "datos": "Ingresá masa o k",
+    "fps": "Confirmá los FPS",
+    "confirmacion": "Revisá y analizá",
+}
+
+MENSAJES_AVANCE_PREPARACION_CHAT = {
+    "seguimiento": (
+        "La regla quedó confirmada. Ahora elegí el seguimiento: marcá la masa en cada "
+        "video o usá MOG2. Abrí el panel para configurar este paso.",
+        "Configurar seguimiento",
+    ),
+    "datos": (
+        "El seguimiento quedó configurado. Elegí si vas a ingresar las masas o una k "
+        "medida; se abrirá el formulario correspondiente.",
+        "Ingresar datos",
+    ),
+    "fps": (
+        "Los datos del experimento quedaron guardados. Ahora confirmá los FPS en el "
+        "panel de preparación.",
+        "Confirmar FPS",
+    ),
+    "confirmacion": (
+        "Las cuatro etapas están completas. Revisá el resumen final y confirmá el "
+        "análisis en el panel.",
+        "Revisar preparación",
+    ),
+}
+
+
+def _pendientes_etapa_preparacion_chat(etapa, videos=None):
+    videos_actuales = _videos_chat(videos)
+    if etapa == "regla":
+        pendientes = []
+        if not videos_actuales:
+            return ["adjuntá al menos un video"]
+        if len(_puntos_regla_chat(videos_actuales)) != 2:
+            pendientes.append("marcá los dos extremos de la regla")
+        firma_actual = _firma_calibracion_datos_chat(videos_actuales)
+        if (
+            not st.session_state.get("longitud_confirmada_chat", False)
+            or st.session_state.get("firma_regla_confirmada_chat") != firma_actual
+        ):
+            pendientes.append(
+                "indicá y confirmá la longitud real de la regla con su incertidumbre"
+            )
+        for pendiente in _pendientes_calibracion_chat(videos_actuales):
+            if pendiente not in pendientes:
+                pendientes.append(pendiente)
+        return pendientes
+
+    if etapa == "seguimiento":
+        if not videos_actuales:
+            return ["adjuntá al menos un video"]
+        pendientes_regla = _pendientes_etapa_preparacion_chat(
+            "regla", videos_actuales
+        )
+        if pendientes_regla:
+            return [
+                f"completá primero la etapa «{TITULOS_ETAPAS_PREPARACION_CHAT['regla']}»"
+            ]
+        metodo = st.session_state.get(
+            "metodo_tracking", "Punto marcado · flujo óptico"
+        )
+        if metodo not in (
+            "Punto marcado · flujo óptico",
+            "MOG2 · detección de movimiento",
+        ):
+            return ["elegí el método de seguimiento"]
+        if metodo == "Punto marcado · flujo óptico":
+            faltan_puntos = [
+                video.name for video in videos_actuales
+                if not isinstance(
+                    st.session_state.get(f"punto_tracking_{video.file_id}"), dict
+                )
+            ]
+            if faltan_puntos:
+                return ["marcá la masa en cada video: " + ", ".join(faltan_puntos)]
+        return []
+
+    if etapa == "datos":
+        for etapa_previa in ("regla", "seguimiento"):
+            if _pendientes_etapa_preparacion_chat(etapa_previa, videos_actuales):
+                return [
+                    "completá primero la etapa "
+                    f"«{TITULOS_ETAPAS_PREPARACION_CHAT[etapa_previa]}»"
+                ]
+        modo = st.session_state.get("modo_datos_dinamica_chat")
+        if modo not in ("masa", "k"):
+            return ["elegí el formulario para ingresar las masas o una k medida"]
+        if not st.session_state.get("masas_confirmadas_chat", False):
+            if modo == "masa":
+                return ["completá las masas y continuá"]
+            return ["completá k y la masa del resorte, y continuá"]
+        return _pendientes_masas_chat()
+
+    if etapa == "fps":
+        for etapa_previa in ("regla", "seguimiento", "datos"):
+            if _pendientes_etapa_preparacion_chat(etapa_previa, videos_actuales):
+                return [
+                    "completá primero la etapa "
+                    f"«{TITULOS_ETAPAS_PREPARACION_CHAT[etapa_previa]}»"
+                ]
+        return _pendientes_fps_chat()
+
+    return []
+
+
+def _primera_etapa_preparacion_pendiente(videos=None):
+    for etapa in ETAPAS_PREPARACION_CHAT[:-1]:
+        if _pendientes_etapa_preparacion_chat(etapa, videos):
+            return etapa
+    return "confirmacion"
+
+
+def _seleccionar_modo_dinamica_preparacion(modo):
+    if modo not in ("masa", "k"):
+        raise ValueError("El modo de ingreso debe ser masa o k.")
+    anterior = st.session_state.get("modo_datos_dinamica_chat")
+    if anterior != modo:
+        st.session_state["masas_confirmadas_chat"] = False
+        st.session_state.pop("masa_origen_chat", None)
+        st.session_state.pop("masa_inferida_chat_g", None)
+        st.session_state.pop("firma_masa_inferida_chat", None)
+        st.session_state.pop("k_dinamica_chat", None)
+        st.session_state.pop("k_dinamica_ingresada_chat", None)
+    st.session_state["modo_datos_dinamica_chat"] = modo
+    st.session_state["paso_datos_chat"] = None
+
+
+def _avanzar_etapa_preparacion_chat(etapa):
+    if etapa not in MENSAJES_AVANCE_PREPARACION_CHAT:
+        raise ValueError(f"No existe una etapa de preparación siguiente: {etapa}")
+    contenido, etiqueta_accion = MENSAJES_AVANCE_PREPARACION_CHAT[etapa]
+    st.session_state["etapa_preparacion_chat"] = etapa
+    st.session_state["mostrar_calibracion_chat"] = False
+    st.session_state["paso_datos_chat"] = None
+    _agregar_mensaje_chat(
+        "assistant",
+        contenido,
+        acciones_preparacion=True,
+        etiqueta_accion_preparacion=etiqueta_accion,
+    )
+
+
 def _pendientes_analisis_chat(videos=None, bloquea_calibracion=False, motivo_calibracion=""):
     videos_actuales = _videos_chat(videos)
     pendientes = list(_estado_preparacion_chat(videos_actuales))
@@ -764,8 +1073,7 @@ def _pendientes_analisis_chat(videos=None, bloquea_calibracion=False, motivo_cal
         pendientes.append("indicá por chat la longitud real con unidad y su incerteza, p. ej. 30 ± 0,1 cm")
     if not st.session_state.get("masas_confirmadas_chat", False):
         pendientes.append(
-            "completá y guardá las masas del experimento en la preparación "
-            "(o informá por chat la k medida)"
+            "completá las masas o el formulario de k en la preparación y continuá"
         )
     pendientes.extend(_pendientes_masas_chat())
     pendientes.extend(_pendientes_fps_chat())
@@ -2092,6 +2400,9 @@ def responder_chat_inicial(mensaje):
         "selectores", "marcar", "marcar regla",
     }:
         st.session_state["mostrar_calibracion_chat"] = True
+        st.session_state["etapa_preparacion_chat"] = (
+            _primera_etapa_preparacion_pendiente(videos_actuales)
+        )
         return (
             "Abrí el panel de preparación. Marcá los dos extremos de la regla y, "
             "si elegiste el método por punto, la masa en cada video. Después seguí "
@@ -2162,18 +2473,16 @@ def responder_chat_inicial(mensaje):
             if pendiente_marcado:
                 return "Anoté la longitud actualizada. " + pendiente_marcado
             return "Anoté la longitud actualizada. Voy a regenerar el informe con la trayectoria guardada, sin volver a seguir el video."
-        st.session_state["paso_datos_chat"] = "fuente_dinamica"
-        ajuste = _resumen_ajuste_chat(st.session_state.get("diagnosticos_chat", []))
         incertidumbre = (
             f" (± {sigma_longitud_m:g} m)" if sigma_longitud_m is not None else ""
         )
         respuesta = f"Anoté **ℓ = {longitud_m:g} m{incertidumbre}**."
-        if ajuste:
-            respuesta += f"\n\n**Ajuste preliminar:**\n{ajuste}"
         respuesta += (
-            "\n\n**Dato que falta:** masa colgante o una k medida independientemente. "
-            "Respondé **masa** o **k**."
+            "\n\nAhora completá la etapa de seguimiento en el panel. "
+            "Cuando la confirmes, seguimos con la elección entre ingresar las masas "
+            "o una k medida."
         )
+        st.session_state["paso_datos_chat"] = None
         return respuesta
 
     if paso == "fuente_dinamica":
@@ -2397,8 +2706,12 @@ if not st.session_state.get("interfaz_cargada", False):
             unsafe_allow_html=True,
         )
 
+_progreso_analisis_chat = {"barra": None}
+
+
 @st.fragment
 def mostrar_chat():
+    _progreso_analisis_chat["barra"] = None
     _inyectar_tema_interfaz()
     videos_actuales = st.session_state.get("videos_experimento") or []
     bienvenida_chat = BIENVENIDA_CHAT
@@ -2411,6 +2724,31 @@ def mostrar_chat():
     )
     if st.session_state.conversacion_analisis and st.session_state.conversacion_analisis[0].get("role") == "assistant":
         st.session_state.conversacion_analisis[0]["content"] = bienvenida_chat
+    if st.session_state.get("analisis_ocupado", False) and not any(
+        mensaje.get("tipo") == "analisis_en_curso"
+        for mensaje in st.session_state.conversacion_analisis
+    ):
+        _agregar_mensaje_chat(
+            "assistant",
+            "Estoy leyendo los videos y analizando el movimiento. El chat queda disponible cuando termine.",
+            tipo="analisis_en_curso",
+        )
+    if videos_actuales:
+        for mensaje in reversed(st.session_state.conversacion_analisis):
+            if (
+                mensaje.get("role") == "assistant"
+                and mensaje.get("content", "").startswith("Recibí ")
+            ):
+                mensaje.setdefault("acciones_preparacion", True)
+                break
+    indice_ultima_accion_preparacion = next(
+        (
+            indice
+            for indice in range(len(st.session_state.conversacion_analisis) - 1, -1, -1)
+            if st.session_state.conversacion_analisis[indice].get("acciones_preparacion")
+        ),
+        None,
+    )
     pila_chat = ExitStack()
     indice_columna, chat_columna = st.columns(
         [0.06, 0.94], gap="small", wrap=False
@@ -2419,57 +2757,51 @@ def mostrar_chat():
         indice_preguntas = st.empty()
     with chat_columna:
         pila_chat.enter_context(st.container(border=True, key="chat_panel"))
-        columna_marca_chat, columna_titulo_chat, columna_tema_chat = st.columns(
-            [0.6, 7.4, 2], vertical_alignment="center", gap="small"
-        )
-        with columna_marca_chat:
-            st.markdown(
-                '<div class="marca-laboratorio" aria-label="Laboratorio de resortes">LR</div>',
-                unsafe_allow_html=True,
+        with st.container(key="chat_header"):
+            columna_marca_chat, columna_titulo_chat, columna_tema_chat = st.columns(
+                [0.9, 7.4, 1.7], vertical_alignment="center", gap="small"
             )
-        with columna_titulo_chat:
-            st.subheader("Laboratorio de Resortes")
-        with columna_tema_chat:
-            tema_actual = st.session_state.get("tema_interfaz", "claro")
-            columna_claro, columna_oscuro = st.columns(2, gap="xsmall")
-            if columna_claro.button(
-                "Claro",
-                key="tema_claro_chat",
-                type="primary" if tema_actual == "claro" else "secondary",
-                width="stretch",
-            ):
-                st.session_state["tema_interfaz"] = "claro"
-                _inyectar_tema_interfaz()
-            if columna_oscuro.button(
-                "Oscuro",
-                key="tema_oscuro_chat",
-                type="primary" if tema_actual == "oscuro" else "secondary",
-                width="stretch",
-            ):
-                st.session_state["tema_interfaz"] = "oscuro"
-                _inyectar_tema_interfaz()
+            with columna_marca_chat:
+                st.markdown(
+                    '<div class="marca-laboratorio" aria-label="Laboratorio de resortes">LR</div>',
+                    unsafe_allow_html=True,
+                )
+            with columna_titulo_chat:
+                st.subheader("Laboratorio de Resortes")
+            with columna_tema_chat:
+                tema_actual = st.session_state.get("tema_interfaz", "claro")
+                with st.container(
+                    horizontal=True,
+                    horizontal_alignment="right",
+                    gap="small",
+                ):
+                    st.button(
+                        ":material/light_mode:",
+                        key="tema_claro_chat",
+                        type="primary" if tema_actual == "claro" else "secondary",
+                        help="Cambiar al modo claro",
+                        on_click=_seleccionar_tema_interfaz,
+                        args=("claro",),
+                        width="content",
+                    )
+                    st.button(
+                        ":material/dark_mode:",
+                        key="tema_oscuro_chat",
+                        type="primary" if tema_actual == "oscuro" else "secondary",
+                        help="Cambiar al modo oscuro",
+                        on_click=_seleccionar_tema_interfaz,
+                        args=("oscuro",),
+                        width="content",
+                    )
         st.caption(
             "Análisis de videos y consultas bibliográficas. Adjuntá videos en el cuadro "
             "de mensaje o escribí una pregunta."
         )
-        if (
-            videos_actuales
-            and not st.session_state.get("mostrar_calibracion_chat", False)
-            and not st.session_state.get("analisis_ocupado", False)
-        ):
-            if st.button(
-                "Abrir preparación del video",
-                key="abrir_preparacion_video_chat",
-                help="Mostrar los controles para marcar la regla y seguir la masa",
-                width="stretch",
-            ):
-                st.session_state["mostrar_calibracion_chat"] = True
-                pila_chat.close()
-                st.rerun(scope="app")
         historial_chat = st.container(
             height=460,
             border=False,
             key="historial_conversacion_chat",
+            autoscroll=True,
         )
         accion_layout = False
         with historial_chat:
@@ -2482,7 +2814,8 @@ def mostrar_chat():
                 avatar_mensaje = AVATAR_LABORATORIO if mensaje["role"] == "assistant" else None
                 with st.chat_message(mensaje["role"], avatar=avatar_mensaje):
                     if mensaje.get("tipo") == "analisis_en_curso":
-                        st.status(mensaje["content"], state="running", expanded=False)
+                        st.write(mensaje["content"])
+                        _progreso_analisis_chat["barra"] = st.progress(0, text="0%")
                     else:
                         st.write(mensaje["content"])
                     if mensaje.get("imagenes"):
@@ -2491,6 +2824,26 @@ def mostrar_chat():
                             mensaje.get("firma_analisis"),
                             videos_actuales,
                         )
+                    if (
+                        mensaje.get("acciones_preparacion")
+                        and indice == indice_ultima_accion_preparacion
+                        and videos_actuales
+                        and not st.session_state.get("mostrar_calibracion_chat", False)
+                        and not st.session_state.get("analisis_ocupado", False)
+                    ):
+                        if st.button(
+                            mensaje.get(
+                                "etiqueta_accion_preparacion",
+                                "Abrir preparación del video",
+                            ),
+                            key=f"accion_preparacion_mensaje_{indice}",
+                            icon=":material/tune:",
+                            help="Abrir la etapa actual de preparación",
+                            width="stretch",
+                        ):
+                            st.session_state["mostrar_calibracion_chat"] = True
+                            st.session_state["informe_analisis_abierto"] = False
+                            accion_layout = True
                     if (
                         mensaje.get("acciones_analisis")
                         and st.session_state.get("ultimo_analisis")
@@ -2504,6 +2857,11 @@ def mostrar_chat():
                         if columna_informe.button(
                             etiqueta_informe,
                             key=f"accion_informe_mensaje_{indice}",
+                            icon=(
+                                ":material/visibility_off:"
+                                if st.session_state.get("informe_analisis_abierto", False)
+                                else ":material/visibility:"
+                            ),
                             width="stretch",
                         ):
                             st.session_state["informe_analisis_abierto"] = (
@@ -2514,6 +2872,7 @@ def mostrar_chat():
                         if columna_calibrar.button(
                             "Volver a calibrar",
                             key=f"accion_calibrar_mensaje_{indice}",
+                            icon=":material/tune:",
                             width="stretch",
                         ):
                             st.session_state["informe_analisis_abierto"] = False
@@ -2553,8 +2912,11 @@ def mostrar_chat():
                 respuesta = _mensaje_videos_recibidos_chat(archivos)
                 st.session_state["paso_datos_chat"] = "regla"
                 st.session_state["mostrar_calibracion_chat"] = False
+                st.session_state["etapa_preparacion_chat"] = "regla"
                 _agregar_mensaje_chat("user", contenido_usuario)
-                _agregar_mensaje_chat("assistant", respuesta)
+                _agregar_mensaje_chat(
+                    "assistant", respuesta, acciones_preparacion=True
+                )
                 necesita_actualizar_app = True
             if mensaje_texto.strip():
                 _agregar_mensaje_chat("user", mensaje_texto)
@@ -2578,8 +2940,14 @@ def mostrar_chat():
                     "masa_origen_chat",
                     "firma_masa_inferida_chat",
                 )
+                analisis_ocupado_antes = st.session_state.get(
+                    "analisis_ocupado", False
+                )
                 estado_anterior = tuple(
                     st.session_state.get(clave) for clave in claves_interfaz
+                )
+                analisis_iniciado = not analisis_ocupado_antes and st.session_state.get(
+                    "analisis_ocupado", False
                 )
                 with historial_chat:
                     indice_mensaje = len(st.session_state.conversacion_analisis) - 1
@@ -2597,6 +2965,11 @@ def mostrar_chat():
                             imagenes_respuesta,
                             firma_respuesta,
                         ) = _partes_respuesta_chat(respuesta)
+                        if analisis_iniciado:
+                            contenido_respuesta = (
+                                "Estoy leyendo los videos y analizando el movimiento. "
+                                "El chat queda disponible cuando termine."
+                            )
                         st.write(contenido_respuesta)
                         _mostrar_imagenes_chat(
                             imagenes_respuesta,
@@ -2609,6 +2982,8 @@ def mostrar_chat():
                         "imagenes": imagenes_respuesta,
                         "firma_analisis": firma_respuesta,
                     }
+                if analisis_iniciado:
+                    metadatos_respuesta["tipo"] = "analisis_en_curso"
                 _agregar_mensaje_chat(
                     "assistant", contenido_respuesta, **metadatos_respuesta
                 )
@@ -2629,15 +3004,17 @@ def mostrar_chat():
 
 
 hay_panel_analisis = bool(
-    (
-        st.session_state.get("videos_experimento")
-        and st.session_state.get("mostrar_calibracion_chat", False)
-    )
-    or st.session_state.get("analisis_ocupado")
-    or st.session_state.get("error_analisis")
-    or (
-        st.session_state.get("ultimo_analisis")
-        and st.session_state.get("informe_analisis_abierto", False)
+    not st.session_state.get("analisis_ocupado", False)
+    and (
+        (
+            st.session_state.get("videos_experimento")
+            and st.session_state.get("mostrar_calibracion_chat", False)
+        )
+        or st.session_state.get("error_analisis")
+        or (
+            st.session_state.get("ultimo_analisis")
+            and st.session_state.get("informe_analisis_abierto", False)
+        )
     )
 )
 
@@ -2677,6 +3054,33 @@ st.markdown(
         font-weight: 700;
         letter-spacing: 0.06em;
     }
+    .st-key-chat_header [data-testid="stHorizontalBlock"] {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+    }
+    .st-key-chat_header [data-testid="stColumn"]:first-child {
+        flex: 0 0 2.5rem !important;
+        width: 2.5rem !important;
+        min-width: 2.5rem !important;
+    }
+    .st-key-chat_header [data-testid="stColumn"]:nth-child(2) {
+        flex: 1 1 0% !important;
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    .st-key-chat_header [data-testid="stColumn"]:last-child {
+        flex: 0 0 5.2rem !important;
+        width: 5.2rem !important;
+        min-width: 5.2rem !important;
+    }
+    .st-key-chat_header h3 {
+        white-space: nowrap !important;
+    }
+    .st-key-chat_layout_with_report .st-key-chat_header h3 {
+        font-size: 1.15rem !important;
+        line-height: 1.2 !important;
+    }
     :is(.st-key-tema_claro_chat, .st-key-tema_oscuro_chat) button {
         min-height: 2rem !important;
         padding: 0.2rem 0.35rem !important;
@@ -2690,19 +3094,27 @@ st.markdown(
         font-family: inherit !important;
         accent-color: var(--app-accent) !important;
     }
-    div[data-testid="stButton"] button {
+    div[data-testid="stButton"] button,
+    div[data-testid="stDownloadButton"] button,
+    div[data-testid="stFormSubmitButton"] button,
+    div[data-testid="stDataFrame"] button {
         background: var(--app-surface-2) !important;
         color: var(--app-fg) !important;
         border: 1px solid var(--app-border) !important;
         border-radius: 6px !important;
         box-shadow: none !important;
     }
-    div[data-testid="stButton"] button[kind="primary"] {
+    div[data-testid="stButton"] button[kind="primary"],
+    div[data-testid="stDownloadButton"] button[kind="primary"],
+    div[data-testid="stFormSubmitButton"] button[kind="primary"] {
         background: var(--app-accent) !important;
         color: var(--app-accent-ink) !important;
         border-color: var(--app-accent) !important;
     }
-    div[data-testid="stButton"] button:hover:not(:disabled) {
+    div[data-testid="stButton"] button:hover:not(:disabled),
+    div[data-testid="stDownloadButton"] button:hover:not(:disabled),
+    div[data-testid="stFormSubmitButton"] button:hover:not(:disabled),
+    div[data-testid="stDataFrame"] button:hover:not(:disabled) {
         border-color: var(--app-accent) !important;
     }
     div[data-testid="stTextInput"] input,
@@ -2716,11 +3128,29 @@ st.markdown(
     div[data-testid="stTextInput"] > div,
     div[data-testid="stNumberInput"] > div,
     div[data-testid="stSelectbox"] > div,
-    div[data-testid="stChatInput"] {
+    div[data-testid="stChatInput"],
+    div[data-testid="stChatInput"] > div {
         background: var(--app-surface) !important;
         color: var(--app-fg) !important;
         border-color: var(--app-border) !important;
         border-radius: 6px !important;
+    }
+    div[data-testid="stSelectbox"] [data-baseweb="select"],
+    div[data-baseweb="popover"],
+    div[data-baseweb="menu"],
+    [role="listbox"] {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+        border-color: var(--app-border) !important;
+    }
+    [role="option"] {
+        background: var(--app-surface) !important;
+        color: var(--app-fg) !important;
+    }
+    [role="option"]:hover,
+    [role="option"][aria-selected="true"] {
+        background: var(--app-surface-2) !important;
+        color: var(--app-fg) !important;
     }
     div[data-testid="stChatInput"] textarea::placeholder,
     div[data-testid="stTextInput"] input::placeholder,
@@ -2809,6 +3239,43 @@ st.markdown(
         border-radius: 0 !important;
         padding-left: 0.75rem !important;
         color: var(--app-fg) !important;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+        display: flex !important;
+        width: 100% !important;
+        justify-content: flex-end !important;
+        border: 0 !important;
+        padding: 0.25rem 0 !important;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"])
+        > [data-testid="stChatMessageContent"] {
+        display: flex !important;
+        align-items: center !important;
+        box-sizing: border-box !important;
+        flex: 0 1 auto !important;
+        width: fit-content !important;
+        max-width: 85% !important;
+        min-height: 3rem !important;
+        margin-left: auto !important;
+        margin-right: 0 !important;
+        padding: 0.65rem 1rem !important;
+        background: var(--app-user-bubble) !important;
+        color: var(--app-user-bubble-ink) !important;
+        border: 1px solid var(--app-user-bubble-border) !important;
+        border-radius: 1rem 1rem 0.25rem 1rem !important;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"])
+        > [data-testid="stChatMessageContent"] :is(p, li, span, strong, em) {
+        color: var(--app-user-bubble-ink) !important;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"])
+        > [data-testid="stChatMessageContent"] p {
+        margin: 0 !important;
+        line-height: 1.45 !important;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"])
+        > [data-testid="stChatMessageContent"] p + p {
+        margin-top: 0.5rem !important;
     }
     .st-key-chat_panel,
     .st-key-historial_conversacion_chat,
@@ -2902,16 +3369,18 @@ st.markdown(
     .st-key-herramientas_calibracion_chat_0 {
         display: none !important;
     }
+    .st-key-ejecucion_analisis_sin_panel {
+        display: none !important;
+    }
     .chat-question-index {
         position: sticky;
         top: 0.5rem;
         z-index: 1;
         display: flex;
         flex-direction: column;
-        align-items: center;
-        gap: 0.4rem;
+        align-items: stretch;
         width: 100%;
-        max-width: 2.25rem;
+        max-width: 4.5rem;
         max-height: 460px;
         overflow-y: auto;
         overflow-x: hidden;
@@ -2925,6 +3394,30 @@ st.markdown(
         border-radius: 6px;
     }
     .chat-question-index::-webkit-scrollbar { display: none; }
+    .chat-question-index-title {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        padding: 0.35rem 0.15rem;
+        background: var(--app-surface);
+        border-bottom: 1px solid var(--app-border);
+        color: var(--app-muted);
+    }
+    .chat-history-icon {
+        display: block;
+        width: 1.05rem;
+        height: 1.05rem;
+        fill: currentColor;
+    }
+    .chat-question-index-items {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.35rem;
+        padding-top: 0.35rem;
+    }
     [id^="pregunta-chat-"] { scroll-margin-top: 1rem; }
     .chat-question-index a {
         display: grid;
@@ -2952,7 +3445,11 @@ st.markdown(
 )
 
 
-def mostrar_panel_analisis():
+def mostrar_panel_analisis(barra_progreso_chat=None):
+    if st.session_state.get("analisis_ocupado", False):
+        st.session_state["mostrar_calibracion_chat"] = False
+        st.session_state["informe_analisis_abierto"] = False
+
     def leer_lista(texto, nombre):
         if not texto.strip():
             return None
@@ -3070,6 +3567,10 @@ def mostrar_panel_analisis():
 
     videos = st.session_state.get("videos_experimento") or []
     mostrar_calibracion = st.session_state.get("mostrar_calibracion_chat", False)
+    etapa_preparacion = st.session_state.get("etapa_preparacion_chat", "regla")
+    if etapa_preparacion not in ETAPAS_PREPARACION_CHAT:
+        etapa_preparacion = "regla"
+        st.session_state["etapa_preparacion_chat"] = etapa_preparacion
     pila_herramientas = ExitStack()
     pila_herramientas.enter_context(
         st.container(key=f"herramientas_calibracion_chat_{int(mostrar_calibracion)}")
@@ -3082,6 +3583,7 @@ def mostrar_panel_analisis():
         if columna_cerrar_preparacion.button(
             "Cerrar",
             key="cerrar_preparacion_video",
+            icon=":material/close:",
             help="Cerrar la preparación y centrar el chat",
             width="stretch",
         ):
@@ -3090,6 +3592,14 @@ def mostrar_panel_analisis():
             st.rerun(scope="app")
         pila_herramientas.enter_context(
             st.container(height=600, key="preparacion_video_scroll")
+        )
+        indice_etapa = ETAPAS_PREPARACION_CHAT.index(etapa_preparacion)
+        st.progress(
+            (indice_etapa + 1) / len(ETAPAS_PREPARACION_CHAT),
+            text=(
+                f"Paso {indice_etapa + 1} de {len(ETAPAS_PREPARACION_CHAT)}: "
+                f"{TITULOS_ETAPAS_PREPARACION_CHAT[etapa_preparacion]}"
+            ),
         )
     if videos:
         st.caption("Videos adjuntados al chat: " + ", ".join(video.name for video in videos))
@@ -3113,8 +3623,13 @@ def mostrar_panel_analisis():
             if metadato["fps_declarado"] else f"{metadato['video']}: sin declaración válida"
             for metadato in metadatos_videos
         )
-        st.caption("FPS declarados por el archivo (sin verificar): " + texto_fps)
-        if st.button("Quitar videos y empezar de nuevo", key="boton_quitar_videos_chat"):
+        if etapa_preparacion in ("fps", "confirmacion"):
+            st.caption("FPS declarados por el archivo (sin verificar): " + texto_fps)
+        if st.button(
+            "Quitar videos y empezar de nuevo",
+            key="boton_quitar_videos_chat",
+            icon=":material/restart_alt:",
+        ):
             _limpiar_estado_videos_chat(videos)
             st.session_state["videos_experimento"] = []
             _agregar_mensaje_chat(
@@ -3123,17 +3638,37 @@ def mostrar_panel_analisis():
             pila_herramientas.close()
             st.rerun()
 
-    st.subheader("Calibración y seguimiento")
+    st.subheader(TITULOS_ETAPAS_PREPARACION_CHAT[etapa_preparacion])
     frame_size = None
-    punto_tracking = None
+    indice_tracking = int(st.session_state.get("indice_video_tracking", 0) or 0)
+    if videos and not 0 <= indice_tracking < len(videos):
+        indice_tracking = 0
+    video_seleccionado = videos[indice_tracking] if videos else None
+    punto_guardado = (
+        st.session_state.get(f"punto_tracking_{video_seleccionado.file_id}")
+        if video_seleccionado
+        else None
+    )
+    punto_tracking = (
+        (punto_guardado["x"], punto_guardado["y"])
+        if isinstance(punto_guardado, dict)
+        else None
+    )
     puntos_regla = []
-    metodo_tracking = None
-    usar_punto_tracking = False
+    metodo_tracking = st.session_state.get("metodo_tracking", METODO_PUNTO)
+    usar_punto_tracking = metodo_tracking == METODO_PUNTO
+    firma_videos = tuple((video.file_id, video.name) for video in videos)
+    algoritmo_tracking = (
+        "punto-inicial-flujo-optico-v6-desde" if usar_punto_tracking else "mog2-v1"
+    )
     if videos:
         frame_preview, frame_size = primer_cuadro_video(videos[0].getvalue(), videos[0].name)
-        if frame_preview is None:
+        puntos_regla = st.session_state.get(
+            f"puntos_regla_{videos[0].file_id}", []
+        ) or []
+        if etapa_preparacion == "regla" and frame_preview is None:
             st.error("No se pudo leer el primer cuadro del video para mostrar la regla.")
-        else:
+        elif etapa_preparacion == "regla":
             st.caption(f"Cuadro de referencia ({frame_size[0]} × {frame_size[1]} px)")
             st.caption(
                 "Calibración: hacé clic en dos marcas de la regla cuya distancia real "
@@ -3189,7 +3724,7 @@ def mostrar_panel_analisis():
                         for punto in seleccion_regla
                     ):
                         st.session_state[clave_puntos_regla] = seleccion_regla
-            puntos_regla = st.session_state.get(clave_puntos_regla, [])
+            puntos_regla = st.session_state.get(clave_puntos_regla, []) or []
             if len(puntos_regla) == 1:
                 st.info(
                     f"Extremo 1 seleccionado: ({puntos_regla[0]['x']}, "
@@ -3202,14 +3737,14 @@ def mostrar_panel_analisis():
                 )
 
     sin_punto_propio = []
-    if videos:
-        firma_videos = tuple((video.file_id, video.name) for video in videos)
+    if videos and etapa_preparacion == "seguimiento":
         metodo_tracking = st.segmented_control(
             "Método de seguimiento",
             options=[METODO_PUNTO, METODO_MOG2],
             default=METODO_PUNTO,
             required=True,
             key="metodo_tracking",
+            persist_state="session",
             help="El punto marcado sigue rasgos alrededor del clic. MOG2 detecta movimiento en el cuadro completo.",
         )
         usar_punto_tracking = metodo_tracking == METODO_PUNTO
@@ -3222,12 +3757,14 @@ def mostrar_panel_analisis():
             options=range(len(videos)),
             format_func=lambda indice: videos[indice].name,
             key="indice_video_tracking",
+            persist_state="session",
         )
         video_seleccionado = videos[indice_tracking]
         clave_t_punto = f"instante_punto_{video_seleccionado.file_id}"
         clave_punto = f"punto_tracking_{video_seleccionado.file_id}"
         instante_punto = st.number_input("Instante del clic (s)", min_value=0.0, value=0.0,
                                          step=0.1, key=clave_t_punto,
+                                         persist_state="session",
                                          on_change=lambda k=clave_punto: st.session_state.pop(k, None))
         cuadro_tracking, tamano_tracking = cuadro_video_en_t(
             video_seleccionado.getvalue(), video_seleccionado.name, instante_punto
@@ -3391,7 +3928,6 @@ def mostrar_panel_analisis():
                     "la visibilidad de la masa y posibles oclusiones."
                 )
 
-    st.subheader("Datos del experimento")
     if not st.session_state.get("masas_preparacion_inicializadas", False):
         if st.session_state.get("masas_confirmadas_chat", False):
             st.session_state["masa_preparacion_texto"] = (
@@ -3411,103 +3947,170 @@ def mostrar_panel_analisis():
             )
         st.session_state["masas_preparacion_inicializadas"] = True
 
-    st.caption(
-        "Ingresá las masas con sus incertidumbres. Si no conocés la masa del resorte, "
-        "podés marcar la opción para aproximarla a cero."
-    )
-    masa_resorte_desconocida = st.checkbox(
-        "Desconozco la masa del resorte; aproximarla a cero",
-        key="masa_resorte_desconocida_preparacion",
-    )
-    with st.form("form_masas_preparacion", border=False):
-        columna_masa, columna_resorte = st.columns(2)
-        with columna_masa:
-            st.text_input(
-                "Masa colgante (g) *",
-                key="masa_preparacion_texto",
-                placeholder="Ej.: 64,5",
+    if etapa_preparacion == "datos":
+        if (
+            st.session_state.get("modo_datos_dinamica_chat") not in ("masa", "k")
+            and st.session_state.get("masas_confirmadas_chat", False)
+        ):
+            st.session_state["modo_datos_dinamica_chat"] = (
+                "k"
+                if st.session_state.get("masa_origen_chat")
+                == "inferida desde k dinámica medida"
+                else "masa"
             )
-            st.text_input(
-                "Incertidumbre de la masa colgante (g) *",
-                key="sigma_masa_preparacion_texto",
-                placeholder="Ej.: 0,1",
-            )
-        with columna_resorte:
-            st.text_input(
-                "Masa del resorte (g) *",
-                key="masa_resorte_preparacion_texto",
-                placeholder="Ej.: 9,7",
-                disabled=masa_resorte_desconocida,
-            )
-            st.text_input(
-                "Incertidumbre de la masa del resorte (g) *",
-                key="sigma_masa_resorte_preparacion_texto",
-                placeholder="Ej.: 0,1",
-                disabled=masa_resorte_desconocida,
-            )
-        guardar_masas = st.form_submit_button(
-            "Guardar masas",
-            type="primary",
-            width="stretch",
+        st.caption(
+            "Elegí si vas a ingresar las masas o una k medida. Con k, la masa colgante "
+            "se estima a partir de los videos; la masa del resorte es opcional y, si la "
+            "desconocés, se aproxima a cero."
         )
-    if guardar_masas:
-        try:
-            masas_preparacion = _validar_masas_preparacion(
-                st.session_state["masa_preparacion_texto"],
-                st.session_state["sigma_masa_preparacion_texto"],
-                st.session_state["masa_resorte_preparacion_texto"],
-                st.session_state["sigma_masa_resorte_preparacion_texto"],
-                masa_resorte_desconocida=masa_resorte_desconocida,
-            )
-        except ValueError as exc:
-            st.session_state["masas_confirmadas_chat"] = False
-            st.error(str(exc))
-        else:
-            st.session_state["masa_chat_analisis_g"] = masas_preparacion["masa_g"]
-            st.session_state["sigma_masa_chat_analisis_g"] = masas_preparacion[
-                "sigma_masa_g"
-            ]
-            st.session_state["masa_resorte_chat_analisis_g"] = masas_preparacion[
-                "masa_resorte_g"
-            ]
-            st.session_state["sigma_masa_resorte_chat_analisis_g"] = masas_preparacion[
-                "sigma_masa_resorte_g"
-            ]
-            st.session_state["masas_confirmadas_chat"] = True
-            st.session_state["masa_resorte_aproximada_chat"] = masa_resorte_desconocida
-            st.session_state["masa_origen_chat"] = "ingresada en preparación"
-            st.session_state.pop("k_dinamica_chat", None)
-            st.session_state.pop("k_dinamica_ingresada_chat", None)
-            st.session_state.pop("masa_inferida_chat_g", None)
-            st.session_state.pop("firma_masa_inferida_chat", None)
-            if st.session_state.get("paso_datos_chat") in (
-                "fuente_dinamica", "masa", "k", "masa_resorte", "masa_resorte_k"
+        with st.container(horizontal=True):
+            if st.button(
+                "Ingresar masas",
+                key="elegir_masas_preparacion",
+                type=(
+                    "primary"
+                    if st.session_state.get("modo_datos_dinamica_chat") == "masa"
+                    else "secondary"
+                ),
             ):
-                st.session_state["paso_datos_chat"] = None
-            st.success("Masas guardadas para el análisis.")
+                _seleccionar_modo_dinamica_preparacion("masa")
+                st.rerun(scope="app")
+            if st.button(
+                "Ingresar k",
+                key="elegir_k_preparacion",
+                type=(
+                    "primary"
+                    if st.session_state.get("modo_datos_dinamica_chat") == "k"
+                    else "secondary"
+                ),
+            ):
+                _seleccionar_modo_dinamica_preparacion("k")
+                st.rerun(scope="app")
 
-    # OBJETIVO 1: calibración espacial con etiquetas numéricas de la regla.
-    st.caption(
-        "Calibración por etiquetas: ingresá las dos marcas visibles de la regla con "
-        "su unidad; la longitud y la escala se calculan automáticamente, sin valores "
-        "predeterminados."
-    )
-    col_unidad, col_e1, col_e2 = st.columns(3)
-    with col_unidad:
-        unidad_etiquetas = st.selectbox(
-            "Unidad de las etiquetas", options=["cm", "mm", "m"],
-            key="unidad_etiquetas_regla_chat",
+        modo_dinamica = st.session_state.get("modo_datos_dinamica_chat")
+        if modo_dinamica == "masa":
+            st.caption(
+                "Ingresá la masa colgante y la masa del resorte con sus incertidumbres. "
+                "Si no conocés la masa del resorte, podés aproximarla a cero."
+            )
+            masa_resorte_desconocida = st.checkbox(
+                "Desconozco la masa del resorte; aproximarla a cero",
+                key="masa_resorte_desconocida_preparacion",
+                persist_state="session",
+            )
+            columna_masa, columna_resorte = st.columns(2)
+            with columna_masa:
+                st.text_input(
+                    "Masa colgante (g) *",
+                    key="masa_preparacion_texto",
+                    placeholder="Ej.: 64,5",
+                    persist_state="session",
+                )
+                st.text_input(
+                    "Incertidumbre de la masa colgante (g) *",
+                    key="sigma_masa_preparacion_texto",
+                    placeholder="Ej.: 0,1",
+                    persist_state="session",
+                )
+            with columna_resorte:
+                st.text_input(
+                    "Masa del resorte (g) *",
+                    key="masa_resorte_preparacion_texto",
+                    placeholder="Ej.: 9,7",
+                    disabled=masa_resorte_desconocida,
+                    persist_state="session",
+                )
+                st.text_input(
+                    "Incertidumbre de la masa del resorte (g) *",
+                    key="sigma_masa_resorte_preparacion_texto",
+                    placeholder="Ej.: 0,1",
+                    disabled=masa_resorte_desconocida,
+                    persist_state="session",
+                )
+        elif modo_dinamica == "k":
+            st.caption(
+                "La masa colgante se estima usando k y los ajustes de los videos. "
+                "Ingresá también la masa del resorte, o indicá que la desconocés "
+                "para aproximarla a cero."
+            )
+            masa_resorte_desconocida = st.checkbox(
+                "Desconozco la masa del resorte; aproximarla a cero",
+                key="masa_resorte_desconocida_preparacion",
+                persist_state="session",
+            )
+            columna_k, columna_sigma_k = st.columns(2)
+            with columna_k:
+                st.text_input(
+                    "Constante elástica k (N/m) *",
+                    key="k_preparacion_texto",
+                    placeholder="Ej.: 12,4",
+                    persist_state="session",
+                )
+            with columna_sigma_k:
+                st.text_input(
+                    "Incertidumbre de k (N/m) *",
+                    key="sigma_k_preparacion_texto",
+                    placeholder="Ej.: 0,3",
+                    persist_state="session",
+                )
+            columna_resorte, columna_sigma_resorte = st.columns(2)
+            with columna_resorte:
+                st.text_input(
+                    "Masa del resorte (g) *",
+                    key="masa_resorte_preparacion_texto",
+                    placeholder="Ej.: 9,7",
+                    disabled=masa_resorte_desconocida,
+                    persist_state="session",
+                )
+            with columna_sigma_resorte:
+                st.text_input(
+                    "Incertidumbre de la masa del resorte (g) *",
+                    key="sigma_masa_resorte_preparacion_texto",
+                    placeholder="Ej.: 0,1",
+                    disabled=masa_resorte_desconocida,
+                    persist_state="session",
+                )
+            k_dinamica = st.session_state.get("k_dinamica_chat")
+            masa_inferida = st.session_state.get("masa_inferida_chat_g")
+            if st.session_state.get("masas_confirmadas_chat") and k_dinamica and masa_inferida:
+                st.success(
+                    f"k = {k_dinamica[0]:g} ± {k_dinamica[1]:g} N/m guardada. "
+                    f"Masa colgante estimada: {masa_inferida[0]:.4g} ± "
+                    f"{masa_inferida[1]:.2g} g."
+                )
+        else:
+            st.info("Elegí arriba si vas a ingresar las masas o una k medida.")
+
+    if etapa_preparacion == "regla":
+        st.caption(
+            "Marcá dos extremos de la regla y decime por el chat la distancia real "
+            "entre ellos con su incerteza. También podés ingresar las etiquetas visibles "
+            "para calcularla automáticamente."
         )
-    with col_e1:
-        texto_e1 = st.text_input(
-            "Etiqueta del extremo 1", key="etiqueta1_regla_chat_texto",
-            placeholder="Ej.: 55,0",
-        )
-    with col_e2:
-        texto_e2 = st.text_input(
-            "Etiqueta del extremo 2", key="etiqueta2_regla_chat_texto",
-            placeholder="Ej.: 100,0",
-        )
+        col_unidad, col_e1, col_e2 = st.columns(3)
+        with col_unidad:
+            unidad_etiquetas = st.selectbox(
+                "Unidad de las etiquetas", options=["cm", "mm", "m"],
+                key="unidad_etiquetas_regla_chat",
+                persist_state="session",
+            )
+        with col_e1:
+            texto_e1 = st.text_input(
+                "Etiqueta del extremo 1", key="etiqueta1_regla_chat_texto",
+                placeholder="Ej.: 55,0",
+                persist_state="session",
+            )
+        with col_e2:
+            texto_e2 = st.text_input(
+                "Etiqueta del extremo 2", key="etiqueta2_regla_chat_texto",
+                placeholder="Ej.: 100,0",
+                persist_state="session",
+            )
+    else:
+        unidad_etiquetas = st.session_state.get("unidad_etiquetas_regla_chat", "cm")
+        texto_e1 = st.session_state.get("etiqueta1_regla_chat_texto", "")
+        texto_e2 = st.session_state.get("etiqueta2_regla_chat_texto", "")
+
     errores_entrada_etiquetas = []
     try:
         etiqueta1 = _float_opcional(texto_e1)
@@ -3520,50 +4123,68 @@ def mostrar_panel_analisis():
         etiqueta2 = None
         errores_entrada_etiquetas.append(f"Etiqueta 2: {exc}")
 
-    modo_sigma = st.radio(
-        "Incerteza de la longitud",
-        options=["Incerteza de la longitud total", "Incertidumbres por etiqueta"],
-        key="sigma_longitud_modo_chat",
-        horizontal=True,
-    )
+    if etapa_preparacion == "regla":
+        modo_sigma = st.radio(
+            "Incerteza de la longitud",
+            options=["Incerteza de la longitud total", "Incertidumbres por etiqueta"],
+            key="sigma_longitud_modo_chat",
+            horizontal=True,
+            persist_state="session",
+        )
+    else:
+        modo_sigma = st.session_state.get(
+            "sigma_longitud_modo_chat", "Incerteza de la longitud total"
+        )
     sigma_longitud = None
     sigma_etiqueta1 = None
     sigma_etiqueta2 = None
     if modo_sigma == "Incerteza de la longitud total":
-        texto_sigma = st.text_input(
-            f"Incerteza de la longitud total ({unidad_etiquetas})",
-            key="sigma_longitud_total_regla_chat_texto",
-            placeholder="Ej.: 0,1",
-        )
+        if etapa_preparacion == "regla":
+            texto_sigma = st.text_input(
+                f"Incerteza de la longitud total ({unidad_etiquetas})",
+                key="sigma_longitud_total_regla_chat_texto",
+                placeholder="Ej.: 0,1",
+                persist_state="session",
+            )
+        else:
+            texto_sigma = st.session_state.get(
+                "sigma_longitud_total_regla_chat_texto", ""
+            )
         try:
             sigma_longitud = _float_opcional(texto_sigma)
         except ValueError as exc:
             sigma_longitud = None
             errores_entrada_etiquetas.append(f"Incerteza de la longitud: {exc}")
     else:
-        col_s1, col_s2 = st.columns(2)
-        with col_s1:
-            t_s1 = st.text_input(
-                f"Incerteza etiqueta 1 ({unidad_etiquetas})",
-                key="sigma_etiqueta1_regla_chat_texto",
-                placeholder="Ej.: 0,1",
-            )
-            try:
-                sigma_etiqueta1 = _float_opcional(t_s1)
-            except ValueError as exc:
-                sigma_etiqueta1 = None
-                errores_entrada_etiquetas.append(f"Incerteza de etiqueta 1: {exc}")
-        with col_s2:
-            t_s2 = st.text_input(
-                f"Incerteza etiqueta 2 ({unidad_etiquetas})",
-                key="sigma_etiqueta2_regla_chat_texto",
-                placeholder="Ej.: 0,1",
-            )
-            try:
-                sigma_etiqueta2 = _float_opcional(t_s2)
-            except ValueError as exc:
-                sigma_etiqueta2 = None
-                errores_entrada_etiquetas.append(f"Incerteza de etiqueta 2: {exc}")
+        if etapa_preparacion == "regla":
+            col_s1, col_s2 = st.columns(2)
+            with col_s1:
+                t_s1 = st.text_input(
+                    f"Incerteza etiqueta 1 ({unidad_etiquetas})",
+                    key="sigma_etiqueta1_regla_chat_texto",
+                    placeholder="Ej.: 0,1",
+                    persist_state="session",
+                )
+            with col_s2:
+                t_s2 = st.text_input(
+                    f"Incerteza etiqueta 2 ({unidad_etiquetas})",
+                    key="sigma_etiqueta2_regla_chat_texto",
+                    placeholder="Ej.: 0,1",
+                    persist_state="session",
+                )
+        else:
+            t_s1 = st.session_state.get("sigma_etiqueta1_regla_chat_texto", "")
+            t_s2 = st.session_state.get("sigma_etiqueta2_regla_chat_texto", "")
+        try:
+            sigma_etiqueta1 = _float_opcional(t_s1)
+        except ValueError as exc:
+            sigma_etiqueta1 = None
+            errores_entrada_etiquetas.append(f"Incerteza de etiqueta 1: {exc}")
+        try:
+            sigma_etiqueta2 = _float_opcional(t_s2)
+        except ValueError as exc:
+            sigma_etiqueta2 = None
+            errores_entrada_etiquetas.append(f"Incerteza de etiqueta 2: {exc}")
 
     etiquetas_tocadas = (
         bool((texto_e1 or "").strip())
@@ -3586,12 +4207,13 @@ def mostrar_panel_analisis():
             error_etiquetas = str(exc)
 
     if datos_etiquetas is not None:
-        st.success(
-            f"Longitud calculada: {datos_etiquetas['diferencia']:+g} {unidad_etiquetas} "
-            f"→ {datos_etiquetas['longitud_m']:.6g} ± "
-            f"{datos_etiquetas['sigma_longitud_m']:.3g} m "
-            f"({datos_etiquetas['sigma_metodo']})."
-        )
+        if etapa_preparacion == "regla":
+            st.success(
+                f"Longitud calculada: {datos_etiquetas['diferencia']:+g} {unidad_etiquetas} "
+                f"→ {datos_etiquetas['longitud_m']:.6g} ± "
+                f"{datos_etiquetas['sigma_longitud_m']:.3g} m "
+                f"({datos_etiquetas['sigma_metodo']})."
+            )
         st.session_state["etiquetas_regla_chat"] = datos_etiquetas
         st.session_state["longitud_regla_chat_m"] = datos_etiquetas["longitud_m"]
         st.session_state["sigma_longitud_regla_chat_m"] = datos_etiquetas["sigma_longitud_m"]
@@ -3604,15 +4226,16 @@ def mostrar_panel_analisis():
         st.session_state["sigma_longitud_regla_chat_m"] = None
         st.session_state["longitud_unidad_chat"] = None
         st.session_state["longitud_confirmada_chat"] = False
-        if errores_entrada_etiquetas:
-            for error in errores_entrada_etiquetas:
-                st.error(error)
-        elif error_etiquetas:
-            st.error(error_etiquetas)
-        elif etiquetas_tocadas:
-            st.warning(
-                "Completá las dos etiquetas y la incerteza para calcular la longitud."
-            )
+        if etapa_preparacion == "regla":
+            if errores_entrada_etiquetas:
+                for error in errores_entrada_etiquetas:
+                    st.error(error)
+            elif error_etiquetas:
+                st.error(error_etiquetas)
+            elif etiquetas_tocadas:
+                st.warning(
+                    "Completá las dos etiquetas y la incerteza para calcular la longitud."
+                )
 
     masa_g = st.session_state["masa_chat_analisis_g"]
     sigma_masa_g = st.session_state["sigma_masa_chat_analisis_g"]
@@ -3624,13 +4247,24 @@ def mostrar_panel_analisis():
     sigma_masa = sigma_masa_g / 1000.0
     masa_resorte = masa_resorte_g / 1000.0
     sigma_masa_resorte = sigma_masa_resorte_g / 1000.0
-    if st.session_state["masas_confirmadas_chat"] or st.session_state["longitud_confirmada_chat"]:
+    if etapa_preparacion == "datos" and (
+        st.session_state["masas_confirmadas_chat"]
+        or st.session_state["longitud_confirmada_chat"]
+    ):
         datos_cargados = []
         if st.session_state["masas_confirmadas_chat"]:
-            datos_cargados.append(
-                f"masa colgante {masa_g:.3f} ± {sigma_masa_g:.3f} g, "
-                f"resorte {masa_resorte_g:.3f} ± {sigma_masa_resorte_g:.3f} g"
-            )
+            if st.session_state.get("masa_origen_chat") == "inferida desde k dinámica medida":
+                k_dinamica = st.session_state.get("k_dinamica_chat")
+                datos_cargados.append(
+                    f"k medida {k_dinamica[0]:g} ± {k_dinamica[1]:g} N/m, "
+                    f"masa colgante estimada {masa_g:.3f} ± {sigma_masa_g:.3f} g, "
+                    f"resorte {masa_resorte_g:.3f} ± {sigma_masa_resorte_g:.3f} g"
+                )
+            else:
+                datos_cargados.append(
+                    f"masa colgante {masa_g:.3f} ± {sigma_masa_g:.3f} g, "
+                    f"resorte {masa_resorte_g:.3f} ± {sigma_masa_resorte_g:.3f} g"
+                )
         if st.session_state["longitud_confirmada_chat"]:
             longitud_txt = (
                 f"{regla_m:g} ± {sigma_regla_m:g} m"
@@ -3638,13 +4272,8 @@ def mostrar_panel_analisis():
                 else "pendiente de completar"
             )
             datos_cargados.append(f"longitud {longitud_txt}")
-        st.caption("Datos de masas ingresados: " + "; ".join(datos_cargados) + ".")
-    else:
-        st.caption(
-            "La longitud real y su incerteza se ingresan por el chat; "
-            "las masas, sus incertezas, el marcado y el seguimiento se configuran acá."
-        )
-    if st.session_state["masas_confirmadas_chat"]:
+        st.caption("Datos del experimento: " + "; ".join(datos_cargados) + ".")
+    if etapa_preparacion == "datos" and st.session_state["masas_confirmadas_chat"]:
         sigma_efectiva_g = float(np.hypot(sigma_masa_g, sigma_masa_resorte_g / 3.0))
         st.info(
             f"Masa efectiva = masa colgante + (1/3)·masa del resorte = "
@@ -3659,112 +4288,148 @@ def mostrar_panel_analisis():
         if len(puntos_regla) == 2
         else None
     )
-    if videos and frame_size and puntos is None:
-        st.info("Marcá los dos extremos de la regla en el cuadro de referencia.")
-
-    sigma_click = st.number_input(
-        "Incerteza del marcado de cada extremo (px)",
-        min_value=0.1, max_value=20.0, value=1.0, step=0.1,
-        key="sigma_click_calibracion_chat",
-    )
-    st.subheader("Referencia temporal")
-    st.caption(
-        "Declarados: valores informados por el archivo, sin verificar. "
-        "Medidos/verificados: valor con incertidumbre respaldado por una referencia temporal."
-    )
-    opciones_fps = (
-        "FPS declarados por el video (no verificados)",
-        "FPS medidos/verificados con referencia temporal",
-    )
-    indice_fps = 1 if st.session_state.get("fps_modo_chat") == "verificado" else 0
-    fuente_fps = st.radio("Fuente de FPS", options=opciones_fps, index=indice_fps)
-    modo_fps = "declarado" if fuente_fps == opciones_fps[0] else "verificado"
-    _aplicar_modo_fps_chat(modo_fps)
-    if modo_fps == "declarado":
-        st.session_state["fps_origen_chat"] = "declarado_no_verificado"
-        st.session_state["fps_referencia_insuficiente_chat"] = False
-        st.warning(
-            "Los FPS declarados por el archivo quedan registrados como **no verificados**. "
-            "Confirmarlos no los convierte en una medición experimental."
-        )
-        st.checkbox(
-            "Confirmo usar los FPS declarados; no son FPS experimentales verificados",
-            key="fps_declarados_confirmados_chat",
+    if etapa_preparacion == "regla":
+        if videos and frame_size and puntos is None:
+            st.info("Marcá los dos extremos de la regla en el cuadro de referencia.")
+        sigma_click = st.number_input(
+            "Incerteza del marcado de cada extremo (px)",
+            min_value=0.1, max_value=20.0, value=1.0, step=0.1,
+            key="sigma_click_calibracion_chat",
+            persist_state="session",
         )
     else:
-        valor_fps = st.number_input(
-            "FPS medidos/verificados", min_value=0.0, max_value=100000.0,
-            value=0.0, step=0.1, format="%.3f", key="fps_verificado_valor_chat",
+        sigma_click = st.session_state.get("sigma_click_calibracion_chat", 1.0)
+
+    if etapa_preparacion == "fps":
+        st.caption(
+            "Revisá los FPS informados por los archivos. Podés confirmarlos como no "
+            "verificados o aportar una medición con referencia temporal."
         )
-        sigma_fps_ui = st.number_input(
-            "Incertidumbre de los FPS verificados", min_value=0.0, max_value=100000.0,
-            value=0.0, step=0.01, format="%.3f", key="fps_verificado_sigma_chat",
+    modo_fps = st.session_state.get("fps_modo_chat", "declarado")
+    if etapa_preparacion == "fps":
+        opciones_fps = (
+            "FPS declarados por el video (no verificados)",
+            "FPS medidos/verificados con referencia temporal",
         )
-        referencia_fps = st.text_input(
-            "Referencia temporal usada (LED, cronómetro u otra)",
-            key="fps_verificado_referencia_chat",
+        indice_fps = 1 if modo_fps == "verificado" else 0
+        fuente_fps = st.radio(
+            "Fuente de FPS",
+            options=opciones_fps,
+            index=indice_fps,
+            key="fuente_fps_preparacion",
+            persist_state="session",
         )
-        referencia_valida = (
-            valor_fps > 0 and sigma_fps_ui > 0 and bool((referencia_fps or "").strip())
-        )
-        st.session_state["fps_referencia_insuficiente_chat"] = not referencia_valida
-        if referencia_valida:
-            st.session_state["fps_origen_chat"] = "verificado_con_referencia"
-            st.session_state["fps_declarados_confirmados_chat"] = False
-            st.success(
-                f"FPS verificados: {valor_fps:.3f} ± {sigma_fps_ui:.3f} fps "
-                f"según {referencia_fps.strip()}."
+        modo_fps = "declarado" if fuente_fps == opciones_fps[0] else "verificado"
+        _aplicar_modo_fps_chat(modo_fps)
+        if modo_fps == "declarado":
+            st.session_state["fps_origen_chat"] = "declarado_no_verificado"
+            st.session_state["fps_referencia_insuficiente_chat"] = False
+            st.warning(
+                "Los FPS declarados por el archivo quedan registrados como **no verificados**. "
+                "Confirmarlos no los convierte en una medición experimental."
+            )
+            st.checkbox(
+                "Confirmo usar los FPS declarados; no son FPS experimentales verificados",
+                key="fps_declarados_confirmados_chat",
+                persist_state="session",
             )
         else:
-            st.session_state["fps_origen_chat"] = "declarado_no_verificado"
-            st.session_state["fps_declarados_confirmados_chat"] = False
-            st.warning(
-                "No hay referencia temporal suficiente. El análisis conservará los FPS "
-                "declarados como **no verificados**."
+            valor_fps = st.number_input(
+                "FPS medidos/verificados", min_value=0.0, max_value=100000.0,
+                value=0.0, step=0.1, format="%.3f", key="fps_verificado_valor_chat",
+                persist_state="session",
             )
-    usa_referencia = st.checkbox(
-        "Comparar con una escala externa (opcional; no se usa para calcular)",
-        key="usar_referencia_calibracion_chat",
-    )
+            sigma_fps_ui = st.number_input(
+                "Incertidumbre de los FPS verificados", min_value=0.0, max_value=100000.0,
+                value=0.0, step=0.01, format="%.3f", key="fps_verificado_sigma_chat",
+                persist_state="session",
+            )
+            referencia_fps = st.text_input(
+                "Referencia temporal usada (LED, cronómetro u otra)",
+                key="fps_verificado_referencia_chat",
+                persist_state="session",
+            )
+            referencia_valida = (
+                valor_fps > 0 and sigma_fps_ui > 0 and bool((referencia_fps or "").strip())
+            )
+            st.session_state["fps_referencia_insuficiente_chat"] = not referencia_valida
+            if referencia_valida:
+                st.session_state["fps_origen_chat"] = "verificado_con_referencia"
+                st.session_state["fps_declarados_confirmados_chat"] = False
+                st.success(
+                    f"FPS verificados: {valor_fps:.3f} ± {sigma_fps_ui:.3f} fps "
+                    f"según {referencia_fps.strip()}."
+                )
+            else:
+                st.session_state["fps_origen_chat"] = "declarado_no_verificado"
+                st.session_state["fps_declarados_confirmados_chat"] = False
+                st.warning(
+                    "No hay referencia temporal suficiente. El análisis conservará los FPS "
+                    "declarados como **no verificados**."
+                )
+
+    usa_referencia = st.session_state.get("usar_referencia_calibracion_chat", False)
+    if etapa_preparacion == "regla":
+        usa_referencia = st.checkbox(
+            "Comparar con una escala externa (opcional; no se usa para calcular)",
+            key="usar_referencia_calibracion_chat",
+            persist_state="session",
+        )
     escala_ref = None
     sigma_ref = None
     errores_referencia = []
     if usa_referencia:
-        col_ref, col_sigma_ref = st.columns(2)
-        with col_ref:
-            texto_escala_ref = st.text_input(
-                "Escala externa (px/m)", key="escala_referencia_chat_texto",
-                placeholder="Valor en px/m",
-            )
-            try:
-                escala_ref = _float_opcional(texto_escala_ref)
-            except ValueError as exc:
-                errores_referencia.append(f"Escala externa: {exc}")
-        with col_sigma_ref:
-            texto_sigma_ref = st.text_input(
-                "Incerteza (px/m)", key="sigma_escala_referencia_chat_texto",
-                placeholder="Ej.: 5",
-            )
-            try:
-                sigma_ref = _float_opcional(texto_sigma_ref)
-            except ValueError as exc:
-                errores_referencia.append(f"Incerteza de referencia: {exc}")
-        for error in errores_referencia:
-            st.error(error)
+        if etapa_preparacion == "regla":
+            col_ref, col_sigma_ref = st.columns(2)
+            with col_ref:
+                texto_escala_ref = st.text_input(
+                    "Escala externa (px/m)", key="escala_referencia_chat_texto",
+                    placeholder="Valor en px/m",
+                    persist_state="session",
+                )
+            with col_sigma_ref:
+                texto_sigma_ref = st.text_input(
+                    "Incerteza (px/m)", key="sigma_escala_referencia_chat_texto",
+                    placeholder="Ej.: 5",
+                    persist_state="session",
+                )
+        else:
+            texto_escala_ref = st.session_state.get("escala_referencia_chat_texto", "")
+            texto_sigma_ref = st.session_state.get("sigma_escala_referencia_chat_texto", "")
+        try:
+            escala_ref = _float_opcional(texto_escala_ref)
+        except ValueError as exc:
+            errores_referencia.append(f"Escala externa: {exc}")
+        try:
+            sigma_ref = _float_opcional(texto_sigma_ref)
+        except ValueError as exc:
+            errores_referencia.append(f"Incerteza de referencia: {exc}")
+        if etapa_preparacion == "regla":
+            for error in errores_referencia:
+                st.error(error)
         if not errores_referencia and (
                 escala_ref is None or escala_ref <= 0 or sigma_ref is None or sigma_ref <= 0):
-            st.warning("La referencia externa debe tener valor positivo e incerteza positiva; "
-                       "si está incompleta se ignora.")
+            if etapa_preparacion == "regla":
+                st.warning(
+                    "La referencia externa debe tener valor positivo e incerteza positiva; "
+                    "si está incompleta se ignora."
+                )
             escala_ref = sigma_ref = None
         elif errores_referencia:
             escala_ref = sigma_ref = None
     firma_calibracion_actual = _firma_calibracion_datos_chat(videos)
     if st.session_state.get("firma_calibracion_confirmada_chat") != firma_calibracion_actual:
         st.session_state["confirmar_calibracion_advertencias_chat"] = False
-    confirma_adv = st.checkbox(
-        "Confirmo explícitamente la calibración pese a sus advertencias",
-        key="confirmar_calibracion_advertencias_chat",
-    )
+    if etapa_preparacion == "regla":
+        confirma_adv = st.checkbox(
+            "Confirmo explícitamente la calibración pese a sus advertencias",
+            key="confirmar_calibracion_advertencias_chat",
+            persist_state="session",
+        )
+    else:
+        confirma_adv = st.session_state.get(
+            "confirmar_calibracion_advertencias_chat", False
+        )
     if confirma_adv:
         st.session_state["firma_calibracion_confirmada_chat"] = firma_calibracion_actual
     else:
@@ -3784,64 +4449,212 @@ def mostrar_panel_analisis():
             vista_validacion = escala_vista.validacion
         except ValueError as exc:
             vista_error = str(exc)
-    with st.expander("Revisar calibración espacial", expanded=bool(puntos and regla_m)):
-        st.caption(
-            "Revisá estas marcas y datos antes de confirmar. La escala se calcula desde tus "
-            "datos; no hay un valor predeterminado ni se ajusta para coincidir con otra corrida. "
-            "Para corregir las marcas, volvé a hacer clic en el selector de arriba."
-        )
-        if not puntos:
-            st.info("Marcá los dos extremos de la regla para ver la revisión.")
-        elif regla_m is None or sigma_regla_m is None:
-            st.info(
-                "Ingresá las etiquetas de la regla (o indicá la longitud por chat) con "
-                "su incerteza para ver la revisión."
+    if etapa_preparacion == "regla":
+        with st.expander(
+            "Revisar calibración espacial", expanded=bool(puntos and regla_m)
+        ):
+            st.caption(
+                "Revisá estas marcas y datos antes de confirmar. La escala se calcula desde tus "
+                "datos; no hay un valor predeterminado ni se ajusta para coincidir con otra corrida. "
+                "Para corregir las marcas, volvé a hacer clic en el selector de arriba."
             )
-        elif vista_error:
-            st.error(vista_error)
-        elif escala_vista is not None:
-            st.write(
-                f"p1 = {tuple(puntos[0])} px · p2 = {tuple(puntos[1])} px · "
-                f"d = {vista_validacion['distancia_px']:.1f} px · "
-                f"ℓ = {regla_m:g} ± {sigma_regla_m:g} m · "
-                f"σ clic = {sigma_click:g} px"
-            )
-            etiquetas_vista = escala_vista.metadatos.get("etiquetas")
-            if etiquetas_vista:
-                st.write(
-                    f"Etiquetas: {etiquetas_vista['etiqueta1']:g} y "
-                    f"{etiquetas_vista['etiqueta2']:g} {etiquetas_vista['unidad']} "
-                    f"→ diferencia {etiquetas_vista['diferencia']:+g} "
-                    f"{etiquetas_vista['unidad']} = "
-                    f"{etiquetas_vista['longitud_m']:.6g} m; "
-                    f"σ = {etiquetas_vista['sigma_longitud_m']:.3g} m "
-                    f"({etiquetas_vista['sigma_metodo']})."
+            if not puntos:
+                st.info("Marcá los dos extremos de la regla para ver la revisión.")
+            elif regla_m is None or sigma_regla_m is None:
+                st.info(
+                    "Ingresá las etiquetas de la regla (o indicá la longitud por chat) con "
+                    "su incerteza para ver la revisión."
                 )
-            st.write(f"**s = {ufloat(escala_vista[0], escala_vista[1])} px/m**")
-            if escala_vista.metadatos.get("m_por_px") is not None:
+            elif vista_error:
+                st.error(vista_error)
+            elif escala_vista is not None:
                 st.write(
-                    f"**m/px = {escala_vista.metadatos['m_por_px']:.6g} ± "
-                    f"{escala_vista.metadatos['sigma_m_por_px']:.3g} m/px**"
+                    f"p1 = {tuple(puntos[0])} px · p2 = {tuple(puntos[1])} px · "
+                    f"d = {vista_validacion['distancia_px']:.1f} px · "
+                    f"ℓ = {regla_m:g} ± {sigma_regla_m:g} m · "
+                    f"σ clic = {sigma_click:g} px"
                 )
-            st.write(
-                f"Estado: **{vista_validacion['estado']}** · "
-                f"incerteza relativa: {100 * vista_validacion['incerteza_relativa']:.2f} %"
+                etiquetas_vista = escala_vista.metadatos.get("etiquetas")
+                if etiquetas_vista:
+                    st.write(
+                        f"Etiquetas: {etiquetas_vista['etiqueta1']:g} y "
+                        f"{etiquetas_vista['etiqueta2']:g} {etiquetas_vista['unidad']} "
+                        f"→ diferencia {etiquetas_vista['diferencia']:+g} "
+                        f"{etiquetas_vista['unidad']} = "
+                        f"{etiquetas_vista['longitud_m']:.6g} m; "
+                        f"σ = {etiquetas_vista['sigma_longitud_m']:.3g} m "
+                        f"({etiquetas_vista['sigma_metodo']})."
+                    )
+                st.write(f"**s = {ufloat(escala_vista[0], escala_vista[1])} px/m**")
+                if escala_vista.metadatos.get("m_por_px") is not None:
+                    st.write(
+                        f"**m/px = {escala_vista.metadatos['m_por_px']:.6g} ± "
+                        f"{escala_vista.metadatos['sigma_m_por_px']:.3g} m/px**"
+                    )
+                st.write(
+                    f"Estado: **{vista_validacion['estado']}** · "
+                    f"incerteza relativa: {100 * vista_validacion['incerteza_relativa']:.2f} %"
+                )
+                for aviso in vista_validacion["advertencias"]:
+                    st.warning(aviso)
+                if vista_validacion["bloquea"]:
+                    st.error("No se puede analizar: " + vista_validacion["motivo_bloqueo"])
+                elif vista_validacion["advertencias"]:
+                    st.success("Calibración aceptada con tu confirmación explícita.")
+                else:
+                    st.success("Calibración consistente con los criterios de revisión.")
+                if escala_vista.metadatos.get("escala_referencia"):
+                    comparacion = escala_vista.metadatos["escala_referencia"]
+                    st.caption(
+                        f"Referencia externa: {comparacion['referencia_px_por_m']:.6g} ± "
+                        f"{comparacion['sigma_referencia_px_por_m']:.6g} px/m "
+                        f"({comparacion['diferencia_relativa_pct']:+.2f} %). Sólo informativa."
+                    )
+
+    if videos and mostrar_calibracion:
+        if etapa_preparacion == "confirmacion":
+            bloquea_vista = bool(vista_error) or bool(
+                vista_validacion and vista_validacion["bloquea"]
             )
-            for aviso in vista_validacion["advertencias"]:
-                st.warning(aviso)
-            if vista_validacion["bloquea"]:
-                st.error("No se puede analizar: " + vista_validacion["motivo_bloqueo"])
-            elif vista_validacion["advertencias"]:
-                st.success("Calibración aceptada con tu confirmación explícita.")
+            motivo_vista = vista_error or (
+                vista_validacion.get("motivo_bloqueo") if vista_validacion else ""
+            )
+            pendientes_finales = _pendientes_analisis_chat(
+                videos, bloquea_vista, motivo_vista
+            )
+            if pendientes_finales:
+                st.warning(
+                    "Todavía faltan datos para confirmar. Volvé a la etapa correspondiente:\n"
+                    + "\n".join(
+                        f"- {pendiente.capitalize()}" for pendiente in pendientes_finales
+                    )
+                )
             else:
-                st.success("Calibración consistente con los criterios de revisión.")
-            if escala_vista.metadatos.get("escala_referencia"):
-                comparacion = escala_vista.metadatos["escala_referencia"]
-                st.caption(
-                    f"Referencia externa: {comparacion['referencia_px_por_m']:.6g} ± "
-                    f"{comparacion['sigma_referencia_px_por_m']:.6g} px/m "
-                    f"({comparacion['diferencia_relativa_pct']:+.2f} %). Sólo informativa."
+                st.success(
+                    "La preparación está completa. Revisá los datos y confirmá el análisis "
+                    "con el botón que aparece debajo del panel."
                 )
+            st.caption(
+                f"Regla: {regla_m:g} ± {sigma_regla_m:g} m"
+                if regla_m is not None and sigma_regla_m is not None
+                else "Regla: falta confirmar la longitud."
+            )
+            st.caption(f"Seguimiento: {metodo_tracking}.")
+            if st.session_state.get("modo_datos_dinamica_chat") == "k":
+                k_ingresada = st.session_state.get("k_dinamica_ingresada_chat")
+                st.caption(
+                    f"Dato dinámico: k = {k_ingresada['valor']:g} ± "
+                    f"{k_ingresada['incerteza']:g} N/m."
+                    if k_ingresada
+                    else "Dato dinámico: falta ingresar k por chat."
+                )
+            elif st.session_state.get("masas_confirmadas_chat"):
+                st.caption(
+                    f"Masas: colgante {masa_g:g} ± {sigma_masa_g:g} g; "
+                    f"resorte {masa_resorte_g:g} ± {sigma_masa_resorte_g:g} g."
+                )
+            else:
+                st.caption("Masas: falta completar el dato elegido.")
+            if st.session_state.get("fps_origen_chat") == "verificado_con_referencia":
+                st.caption(
+                    "FPS: verificados con referencia temporal."
+                )
+            elif st.session_state.get("fps_declarados_confirmados_chat"):
+                st.caption("FPS: declarados por el video y confirmados como no verificados.")
+            else:
+                st.caption("FPS: falta confirmar la fuente.")
+        else:
+            pendientes_etapa = _pendientes_etapa_preparacion_chat(
+                etapa_preparacion, videos
+            )
+            if etapa_preparacion == "regla":
+                if vista_error:
+                    pendientes_etapa.append("corregí la calibración: " + vista_error)
+                elif vista_validacion and vista_validacion["bloquea"]:
+                    pendientes_etapa.append(
+                        "corregí la calibración: "
+                        + vista_validacion["motivo_bloqueo"]
+                    )
+                elif (
+                    vista_validacion
+                    and vista_validacion["advertencias"]
+                    and not confirma_adv
+                ):
+                    pendientes_etapa.append(
+                        "confirmá explícitamente la calibración con advertencias"
+                    )
+            if pendientes_etapa:
+                st.caption(
+                    "Para avanzar, completá: "
+                    + "; ".join(pendientes_etapa)
+                    + "."
+                )
+        with st.container(horizontal=True):
+            if etapa_preparacion != ETAPAS_PREPARACION_CHAT[0]:
+                if st.button(
+                    "Anterior",
+                    key="etapa_preparacion_anterior",
+                    icon=":material/arrow_back:",
+                    type="secondary",
+                ):
+                    indice_anterior = ETAPAS_PREPARACION_CHAT.index(etapa_preparacion) - 1
+                    etapa_anterior = ETAPAS_PREPARACION_CHAT[indice_anterior]
+                    st.session_state["etapa_preparacion_chat"] = etapa_anterior
+                    if etapa_anterior == "regla":
+                        st.session_state["paso_datos_chat"] = "regla"
+                    st.rerun(scope="app")
+            if etapa_preparacion != "confirmacion":
+                if st.button(
+                    "Confirmar etapa y continuar",
+                    key="etapa_preparacion_siguiente",
+                    icon=":material/arrow_forward:",
+                    type="primary",
+                ):
+                    error_guardado = None
+                    if etapa_preparacion == "datos":
+                        error_guardado = _guardar_datos_dinamicos_preparacion(videos)
+                    pendientes_etapa = (
+                        []
+                        if error_guardado
+                        else _pendientes_etapa_preparacion_chat(etapa_preparacion, videos)
+                    )
+                    if etapa_preparacion == "regla":
+                        if vista_error:
+                            pendientes_etapa.append(
+                                "corregí la calibración: " + vista_error
+                            )
+                        elif vista_validacion and vista_validacion["bloquea"]:
+                            pendientes_etapa.append(
+                                "corregí la calibración: "
+                                + vista_validacion["motivo_bloqueo"]
+                            )
+                        elif (
+                            vista_validacion
+                            and vista_validacion["advertencias"]
+                            and not confirma_adv
+                        ):
+                            pendientes_etapa.append(
+                                "confirmá explícitamente la calibración con advertencias"
+                            )
+                    if error_guardado:
+                        st.error(error_guardado)
+                    elif pendientes_etapa:
+                        st.warning(
+                            "No se puede avanzar todavía:\n"
+                            + "\n".join(f"- {pendiente.capitalize()}" for pendiente in pendientes_etapa)
+                        )
+                    else:
+                        indice_siguiente = ETAPAS_PREPARACION_CHAT.index(etapa_preparacion) + 1
+                        etapa_siguiente = ETAPAS_PREPARACION_CHAT[indice_siguiente]
+                        if (
+                            etapa_siguiente == "datos"
+                            and not st.session_state.get("masas_confirmadas_chat", False)
+                            and not st.session_state.get("modo_datos_dinamica_chat")
+                        ):
+                            st.session_state["modo_datos_dinamica_chat"] = None
+                        _avanzar_etapa_preparacion_chat(etapa_siguiente)
+                        st.rerun(scope="app")
+
     ventana = st.session_state.get("ventana_analisis", 11)
     eje = st.session_state.get("eje_analisis", "auto")
     masas_texto = st.session_state.get("masas_estaticas_texto", "") or ""
@@ -3851,7 +4664,11 @@ def mostrar_panel_analisis():
 
     firma = _firma_analisis_chat(videos)
 
-    if videos and not st.session_state.get("analisis_ocupado", False):
+    if (
+        videos
+        and etapa_preparacion == "confirmacion"
+        and not st.session_state.get("analisis_ocupado", False)
+    ):
         st.divider()
         bloquea_vista = bool(vista_error) or bool(vista_validacion and vista_validacion["bloquea"])
         motivo_vista = vista_error or (
@@ -4081,8 +4898,10 @@ def mostrar_panel_analisis():
                     else None
                 )
 
-                barra = st.progress(0, text="Preparando análisis…")
-                estado_progreso = st.empty()
+                barra = barra_progreso_chat
+                if barra is None:
+                    raise RuntimeError("No se pudo mostrar el progreso del análisis en el chat.")
+                barra.progress(0, text="0%")
                 with tempfile.TemporaryDirectory(prefix="analisis-resorte-") as temp_dir:
                     videos_dir = Path(temp_dir) / "videos"
                     salidas_dir = Path(temp_dir) / "salidas"
@@ -4097,7 +4916,6 @@ def mostrar_panel_analisis():
                     resultados = []
                     fallidos = []
                     for index, ruta in enumerate(rutas):
-                        estado_progreso.info(f"Analizando video {index + 1} de {len(rutas)}: {Path(ruta).name}")
                         video_actual = videos[index]
                         guardado = st.session_state.get(f"punto_tracking_{video_actual.file_id}")
                         instante_video = float(st.session_state.get(f"instante_punto_{video_actual.file_id}", 0.0))
@@ -4111,12 +4929,10 @@ def mostrar_panel_analisis():
                         def actualizar_progreso(actual, total, indice=index, cantidad=len(rutas)):
                             if total:
                                 fraccion = min(actual / total, 1.0)
-                                texto = f"Video {indice + 1}/{cantidad}: cuadro {actual:,} de {total:,}"
                             else:
                                 fraccion = 0.0
-                                texto = f"Video {indice + 1}/{cantidad}: procesando cuadro {actual:,}"
                             porcentaje = int(95 * (indice + fraccion) / cantidad)
-                            barra.progress(porcentaje, text=f"{porcentaje}% · {texto}")
+                            barra.progress(porcentaje, text=f"{porcentaje}%")
 
                         try:
                             if usar_punto_tracking and punto_video is None:
@@ -4162,9 +4978,9 @@ def mostrar_panel_analisis():
                         except Exception as exc:
                             fallidos.append((Path(ruta).name, str(exc)))
                         porcentaje_video = int(95 * (index + 1) / len(rutas))
-                        barra.progress(porcentaje_video, text=f"{porcentaje_video}% · Videos procesados: {index + 1}/{len(rutas)}")
+                        barra.progress(porcentaje_video, text=f"{porcentaje_video}%")
 
-                    estado_progreso.info("Generando informe y archivos descargables…")
+                    barra.progress(98, text="98%")
 
                     informe_path = salidas_dir / "informe.md"
                     escribir_informe(resultados, fallidos, args, escala, k_e, str(informe_path))
@@ -4191,13 +5007,13 @@ def mostrar_panel_analisis():
                         "zip": paquete.getvalue(),
                         "fallidos": fallidos,
                     }
-                    st.session_state["informe_analisis_abierto"] = True
+                    st.session_state["informe_analisis_abierto"] = False
                     _actualizar_mensaje_analisis(
                         _resumen_analisis_chat(st.session_state["ultimo_analisis"]),
                         estado="analisis_completado",
                         acciones=True,
                     )
-                    barra.progress(100, text="Análisis completo")
+                    barra.progress(100, text="100%")
             except (ValueError, RuntimeError) as exc:
                 st.session_state["error_analisis"] = str(exc)
             except Exception as exc:
@@ -4228,6 +5044,7 @@ def mostrar_panel_analisis():
         if columna_cerrar_informe.button(
             "Cerrar",
             key="cerrar_informe_analisis",
+            icon=":material/close:",
             help="Cerrar el informe y centrar el chat",
             width="stretch",
         ):
@@ -4313,6 +5130,7 @@ def mostrar_panel_analisis():
         columnas = st.columns([1, 1, 2])
         columnas[0].download_button(
             "Descargar informe",
+            icon=":material/description:",
             data=analisis["informe"],
             file_name="informe.md",
             mime="text/markdown",
@@ -4320,6 +5138,7 @@ def mostrar_panel_analisis():
         )
         columnas[1].download_button(
             "Descargar resultados JSON",
+            icon=":material/data_object:",
             data=json.dumps(analisis["resultados"], indent=2),
             file_name="resultados.json",
             mime="application/json",
@@ -4327,6 +5146,7 @@ def mostrar_panel_analisis():
         )
         columnas[2].download_button(
             "Descargar todos los resultados (ZIP)",
+            icon=":material/archive:",
             data=analisis["zip"],
             file_name="resultados_resorte.zip",
             mime="application/zip",
@@ -4378,6 +5198,9 @@ with st.container(
             mostrar_panel_analisis()
     else:
         mostrar_chat()
+        if st.session_state.get("analisis_ocupado", False):
+            with st.container(key="ejecucion_analisis_sin_panel"):
+                mostrar_panel_analisis(_progreso_analisis_chat["barra"])
 
 if not st.session_state.get("interfaz_cargada", False):
     skeleton_interfaz.empty()
