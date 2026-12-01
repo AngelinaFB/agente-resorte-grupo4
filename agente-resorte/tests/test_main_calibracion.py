@@ -137,6 +137,21 @@ class TrazabilidadEntradaTests(unittest.TestCase):
         self.assertNotIn("Masa colgante inferida", texto)
         self.assertIn("N/m", texto)
 
+    def test_informe_se_convierte_a_pdf(self):
+        from informe_pdf import informe_pdf_bytes
+
+        datos = informe_pdf_bytes("# Informe\n\n- Masa efectiva **0,012 kg**\n\n| T (s) | k (N/m) |\n|---|---|\n| 0,54 | 23,4 |\n")
+        self.assertTrue(datos.startswith(b"%PDF-"))
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "informe.pdf"
+            ruta.write_bytes(datos)
+            from chatbot.pdf_text import extract_pdf
+
+            texto = "\n".join(pagina.text for pagina in extract_pdf(ruta))
+        self.assertIn("Informe", texto)
+        self.assertIn("Masa efectiva", texto)
+        self.assertIn("23,4", texto)
+
 
 class CalibracionEnPipelineTests(unittest.TestCase):
     def test_json_incluye_origen_validacion_y_comparacion(self):

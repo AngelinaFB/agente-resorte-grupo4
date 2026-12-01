@@ -183,6 +183,7 @@ class IdentidadInterfazTests(unittest.TestCase):
 
     def test_acciones_y_descargas_del_informe_se_renderizan_con_iconos(self):
         from streamlit.testing.v1 import AppTest
+        from informe_pdf import informe_pdf_bytes
 
         aplicacion = AppTest.from_file(
             str(Path(app.__file__)), default_timeout=60
@@ -192,6 +193,7 @@ class IdentidadInterfazTests(unittest.TestCase):
         aplicacion.session_state["ultimo_analisis"] = {
             "firma": firma,
             "informe": "Informe de prueba",
+            "pdf": informe_pdf_bytes("Informe de prueba"),
             "resultados": {"videos": []},
             "archivos": {},
             "zip": b"",
@@ -223,17 +225,18 @@ class IdentidadInterfazTests(unittest.TestCase):
             aplicacion.button(key="cerrar_informe_analisis").proto.icon,
             ":material/close:",
         )
+        self.assertEqual(len(aplicacion.download_button), 2)
         self.assertEqual(
             aplicacion.download_button[0].proto.icon,
-            ":material/description:",
+            ":material/picture_as_pdf:",
         )
         self.assertEqual(
             aplicacion.download_button[1].proto.icon,
-            ":material/data_object:",
-        )
-        self.assertEqual(
-            aplicacion.download_button[2].proto.icon,
             ":material/archive:",
+        )
+        self.assertEqual(aplicacion.download_button[0].proto.label, "Descargar informe PDF")
+        self.assertEqual(
+            aplicacion.download_button[1].proto.label, "Descargar todos los resultados (ZIP)"
         )
 
     def test_preparacion_renderiza_una_etapa_y_no_permite_saltar_datos(self):

@@ -25,6 +25,7 @@ with st.spinner("Cargando herramientas del analizador…", show_time=True):
     from main import (advertencias_comunes, analizar, diagnosticar_trayectoria,
                       preanalizar_video, escribir_informe, resultados_json,
                       variables_comunes)
+    from informe_pdf import escribir_informe_pdf
     from ajuste import k_estatico
     from tracking import trackear
 
@@ -411,7 +412,7 @@ def _resumen_analisis_chat(analisis):
     for nombre, error in analisis.get("fallidos", []):
         lineas.append(f"- **{nombre}:** no se pudo analizar ({error}).")
     lineas.append(
-        "Los botones de abajo permiten descargar el informe, el JSON y el ZIP. "
+        "Los botones de abajo permiten descargar el informe en PDF y todos los resultados en ZIP. "
         "Puedo responder consultas puntuales sobre los resultados, por ejemplo: "
         "**¿Cuál fue el período del Video 1?**, **¿qué valor de k dio el análisis?** "
         "o **¿qué energía cinética se obtuvo?**"
@@ -4982,19 +4983,18 @@ def mostrar_panel_analisis(barra_progreso_chat=None):
 
                     barra.progress(98, text="98%")
 
-                    informe_path = salidas_dir / "informe.md"
-                    escribir_informe(resultados, fallidos, args, escala, k_e, str(informe_path))
-                    json_path = salidas_dir / "resultados.json"
-                    json_path.write_text(
-                        json.dumps(resultados_json(resultados, args, escala), indent=2, ensure_ascii=False),
-                        encoding="utf-8",
-                    )
+                    with tempfile.TemporaryDirectory() as temporal:
+                        ruta_markdown = Path(temporal) / "informe.md"
+                        escribir_informe(resultados, fallidos, args, escala, k_e, str(ruta_markdown))
+                        informe = ruta_markdown.read_text(encoding="utf-8")
+                    ruta_pdf = salidas_dir / "informe.pdf"
+                    escribir_informe_pdf(informe, str(ruta_pdf))
+                    datos_resultados = resultados_json(resultados, args, escala)
                     archivos = {
                         path.relative_to(salidas_dir).as_posix(): path.read_bytes()
                         for path in salidas_dir.rglob("*")
                         if path.is_file()
                     }
-                    informe = informe_path.read_text(encoding="utf-8")
                     paquete = io.BytesIO()
                     with zipfile.ZipFile(paquete, "w", zipfile.ZIP_DEFLATED) as archivo_zip:
                         for nombre, contenido in archivos.items():
@@ -5002,7 +5002,8 @@ def mostrar_panel_analisis(barra_progreso_chat=None):
                     st.session_state["ultimo_analisis"] = {
                         "firma": firma,
                         "informe": informe,
-                        "resultados": json.loads(json_path.read_text(encoding="utf-8")),
+                        "pdf": ruta_pdf.read_bytes(),
+                        "resultados": datos_resultados,
                         "archivos": archivos,
                         "zip": paquete.getvalue(),
                         "fallidos": fallidos,
@@ -5120,31 +5121,21 @@ def mostrar_panel_analisis(barra_progreso_chat=None):
                         "Incerteza total": f"{medida['incerteza_total']:.2g} {medida['unidad']}",
                     })
                 st.dataframe(filas_agregado, hide_index=True)
-            with st.expander("Ver JSON completo"):
-                st.json(datos)
         else:
             st.warning("No se pudo analizar ninguno de los videos. Revisá los errores en el informe.")
         for nombre, error in analisis["fallidos"]:
             st.warning(f"{nombre}: {error}")
 
-        columnas = st.columns([1, 1, 2])
+        columnas = st.columns([1, 2])
         columnas[0].download_button(
-            "Descargar informe",
-            icon=":material/description:",
-            data=analisis["informe"],
-            file_name="informe.md",
-            mime="text/markdown",
+            "Descargar informe PDF",
+            icon=":material/picture_as_pdf:",
+            data=analisis.get("pdf") or b"",
+            file_name="informe.pdf",
+            mime="application/pdf",
             width="stretch",
         )
         columnas[1].download_button(
-            "Descargar resultados JSON",
-            icon=":material/data_object:",
-            data=json.dumps(analisis["resultados"], indent=2),
-            file_name="resultados.json",
-            mime="application/json",
-            width="stretch",
-        )
-        columnas[2].download_button(
             "Descargar todos los resultados (ZIP)",
             icon=":material/archive:",
             data=analisis["zip"],
@@ -5166,7 +5157,14 @@ def mostrar_panel_analisis(barra_progreso_chat=None):
                     st.image(contenido, caption=nombre, width="stretch")
 
         with st.expander("Informe completo"):
-            st.markdown(analisis["informe"])
+            if analisis.get("pdf"):
+                st.pdf(
+                    analisis["pdf"],
+                    height=700,
+                    alt="Informe del análisis del resorte",
+                )
+            else:
+                st.markdown(analisis["informe"])
         pila_reporte.close()
 
 if st.session_state.get("selector_zoom"):
